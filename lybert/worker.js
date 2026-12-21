@@ -45,7 +45,7 @@ async function handleTelegram(request, env) {
     try {
       const reset = await fetch(SUPABASE_FUNCTION, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${env.LYBERT_INTERNAL_SECRET || token}` },
         body: JSON.stringify({ action: "new", chat_id: chatId })
       });
       const result = await reset.json();
@@ -64,7 +64,7 @@ async function handleTelegram(request, env) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`
+        "Authorization": `Bearer ${env.LYBERT_INTERNAL_SECRET || token}`
       },
       body: JSON.stringify({
         chat_id: chatId,
