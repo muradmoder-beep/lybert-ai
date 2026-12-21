@@ -48,7 +48,15 @@ $('load').onclick=async()=>{
   env.allowLocalModels=false;
   env.useBrowserCache=true;
   env.backends.onnx.wasm.numThreads=1;
-  stage='загрузка конфигурации и файлов модели';
+  stage='проверка доступа Safari к config.json';
+  setStatus('Проверяем доступ к конфигурации модели…',4);
+  const probeUrl='https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX-MHA/resolve/main/config.json';
+  const probe=await fetch(probeUrl,{mode:'cors',cache:'no-store'});
+  if(!probe.ok) throw new Error('Проверка config.json: HTTP '+probe.status);
+  const probeJson=await probe.json();
+  if(!probeJson || typeof probeJson!=='object') throw new Error('config.json вернул некорректный ответ');
+  stage='загрузка модели через Transformers.js';
+  setStatus('Соединение с Hugging Face работает. Загружаем модель…',6);
   generator=await pipeline('text-generation','onnx-community/SmolLM2-135M-Instruct-ONNX-MHA',{
    progress_callback:x=>{
     if(x.file)stage='загрузка файла: '+x.file;
