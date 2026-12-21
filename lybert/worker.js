@@ -41,10 +41,20 @@ async function handleTelegram(request, env) {
   }
 
   if (text === "/new") {
-    await telegram(token, "sendMessage", {
-      chat_id: chatId,
-      text: "Начали новый диалог. Напиши, что тебя интересует."
-    });
+    try {
+      const reset = await fetch(SUPABASE_FUNCTION, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({ action: "new", chat_id: chatId })
+      });
+      const result = await reset.json();
+      await telegram(token, "sendMessage", {
+        chat_id: chatId,
+        text: reset.ok && result?.text ? result.text : (result?.error || "Не удалось начать новый диалог.")
+      });
+    } catch {
+      await telegram(token, "sendMessage", { chat_id: chatId, text: "Не удалось начать новый диалог. Попробуй позже." });
+    }
     return new Response("ok");
   }
 
@@ -56,7 +66,11 @@ async function handleTelegram(request, env) {
         "Authorization": `Bearer ${token}`
       },
       body: JSON.stringify({
-        messages: [{ role: "user", content: text.slice(0, 12000) }]
+        chat_id: chatId,
+        username: message.from?.username || null,
+        first_name: message.from?.first_name || null,
+        last_name: message.from?.last_name || null,
+        message: text.slice(0, 12000)
       })
     });
     const result = await aiResponse.json();
