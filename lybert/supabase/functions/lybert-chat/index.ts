@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
 
       if (userText === "/memory") {
         const rows = await db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=30`);
-        return json({ text: rows?.length ? "Вот что я запомнил:\\n" + rows.map((m: any) => "• " + m.content).join("\\n") : "Пока долговременных воспоминаний нет. Расскажи, что важно запомнить." });
+        return json({ text: rows?.length ? "Вот что я запомнил:\n" + rows.map((m: any) => "• " + m.content).join("\n") : "Пока долговременных воспоминаний нет. Расскажи, что важно запомнить." });
       }
       if (userText.startsWith("/forget ")) {
         const phrase = userText.slice(8).trim();
@@ -125,7 +125,7 @@ Deno.serve(async (req: Request) => {
         db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=25`)
       ]);
       const contents = (history || []).reverse().map((item: any) => ({ role: item.role === "assistant" ? "model" : "user", parts: [{ text: String(item.content).slice(0, 12000) }] }));
-      const memoryContext = memories?.length ? "\\n\\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ (используй только если релевантно; не перечисляй без просьбы):\\n" + memories.map((m: any) => "- " + m.content).join("\\n") : "";
+      const memoryContext = memories?.length ? "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ (используй только если релевантно; не перечисляй без просьбы):\n" + memories.map((m: any) => "- " + m.content).join("\n") : "";
       const answer = await gemini(apiKey, contents,
         "Ты LYBERT AI, полезный персональный ИИ-ассистент. Отвечай на языке пользователя. Учитывай историю текущего диалога и релевантную долговременную память. Не утверждай, что что-то помнишь, если этого нет в переданном контексте. Будь точным, ясным и честным; не выдумывай факты." + memoryContext);
 
