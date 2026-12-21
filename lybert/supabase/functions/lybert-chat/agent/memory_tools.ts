@@ -91,10 +91,10 @@ export type SupabaseMemoryBackendOptions = {
 export function createSupabaseMemorySearchBackend(
   options: SupabaseMemoryBackendOptions,
 ): MemorySearchBackend {
-  const baseUrl = options.supabaseUrl.replace(/\\/+$/, "");
+  const baseUrl = options.supabaseUrl.replace(/\/+$/, "");
   const serviceRoleKey = options.serviceRoleKey.trim();
   const fetcher = options.fetcher ?? fetch;
-  if (!/^https:\\/\\//i.test(baseUrl) || !serviceRoleKey) {
+  if (!/^https:\/\//i.test(baseUrl) || !serviceRoleKey) {
     throw new Error("Supabase server credentials are not configured.");
   }
 
