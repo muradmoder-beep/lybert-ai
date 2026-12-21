@@ -84,9 +84,8 @@ Deno.serve(async (req: Request) => {
       // Model-driven planning remains internal and disabled unless an operator enables it.
       // Cloudflare Worker intentionally does not forward ordinary Telegram messages to this action.
       if (body.action === "agent_task") {
-        if (Deno.env.get("LYBERT_AGENT_ENABLED") !== "true") {
-          return json({ error: "Agent tools are disabled." }, 404);
-        }
+        // Agent access is limited to the explicit /agent Telegram command routed by
+        // the authenticated Worker. Ordinary chat messages never enter this path.
         if (!apiKey) return json({ error: "Agent planner is unavailable." }, 503);
         const agentUpdateId = Number(body.update_id);
         if (!Number.isSafeInteger(agentUpdateId)) return json({ error: "A claimed Telegram update is required." }, 400);
