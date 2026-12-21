@@ -127,3 +127,19 @@ Deno.test("Supabase memory backend rejects bad credentials and hides database er
   assertEquals(message, "Memory storage is temporarily unavailable.");
   assertEquals(message.includes("sensitive"), false);
 });
+
+Deno.test("Supabase memory backend finds Russian paraphrases and ranks closer matches first", async () => {
+  const backend = createSupabaseMemorySearchBackend({
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "test-service-role",
+    fetcher: async () => Response.json([
+      { content: "Проект пользователя — LYBERT AI", category: "project", importance: 4 },
+      { content: "Предпочитает короткие и понятные ответы", category: "preference", importance: 1 },
+    ]),
+  });
+
+  const rows = await backend("trusted-chat-777", "мои предпочтения по ответам", 5);
+  assertEquals(rows.map((row) => row.content), [
+    "Предпочитает короткие и понятные ответы",
+  ]);
+});
