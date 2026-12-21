@@ -9,6 +9,7 @@ declare
   v_response text;
   v_chat_id bigint := -(900000000000000000 + floor(random() * 1000000000)::bigint);
   v_conversation_count integer;
+  v_conversation_id uuid;
 begin
   select state into v_state
   from public.claim_telegram_update(v_id, 123456789);
@@ -48,6 +49,32 @@ begin
   if v_state <> 'claimed' then
     raise exception 'Expected released update to be reclaimable, got %', v_state;
   end if;
+
+  -- Message-level unique keys prevent duplicate history rows if a request is retried mid-flight.
+  v_id := v_id + 1;
+  insert into public.telegram_profiles(chat_id, first_name)
+  values (v_chat_id, 'Test');
+  insert into public.telegram_conversations(chat_id, title, is_active)
+  values (v_chat_id, 'Idempotency test', true)
+  returning id into v_conversation_id;
+  insert into public.telegram_messages(conversation_id, chat_id, role, content, telegram_update_id)
+  values (v_conversation_id, v_chat_id, 'user', 'test user message', v_id);
+  begin
+    insert into public.telegram_messages(conversation_id, chat_id, role, content, telegram_update_id)
+    values (v_conversation_id, v_chat_id, 'user', 'duplicate user message', v_id);
+    raise exception 'Expected duplicate telegram_update_id to be rejected';
+  exception when unique_violation then
+    null;
+  end;
+  insert into public.telegram_messages(conversation_id, chat_id, role, content, reply_to_update_id)
+  values (v_conversation_id, v_chat_id, 'assistant', 'test assistant reply', v_id);
+  begin
+    insert into public.telegram_messages(conversation_id, chat_id, role, content, reply_to_update_id)
+    values (v_conversation_id, v_chat_id, 'assistant', 'duplicate assistant reply', v_id);
+    raise exception 'Expected duplicate reply_to_update_id to be rejected';
+  exception when unique_violation then
+    null;
+  end;
 
   -- /new must create exactly one conversation even if its Edge Function response is retried.
   v_id := v_id + 1;
