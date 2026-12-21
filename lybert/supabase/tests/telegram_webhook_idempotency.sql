@@ -86,6 +86,6 @@ begin
     raise exception 'Expected /forget retry to return the cached response';
   end if;
 end;
-$;
+$$;
 
 rollback;
