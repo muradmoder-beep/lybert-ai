@@ -1,6 +1,6 @@
 import { validateAgentPlan } from "./contracts.ts";
 import { executeAgentPlan, type AgentToolRegistration } from "./executor.ts";
-import { createTelegramMemorySearchTool } from "./memory_tools.ts";
+import { createSupabaseMemorySearchBackend, createTelegramMemorySearchTool } from "./memory_tools.ts";
 
 function assertEquals(actual: unknown, expected: unknown, message = "Values differ") {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
