@@ -99,6 +99,8 @@ begin
   -- /forget must delete once and replay the original result on retry.
   v_chat_id := v_chat_id - 1;
   v_id := v_id + 1;
+  insert into public.telegram_profiles(chat_id, first_name)
+  values (v_chat_id, 'Forget test');
   insert into public.telegram_memories(chat_id, content, category, importance)
   values (v_chat_id, 'idempotency test memory', 'general', 1);
   select state into v_state from public.claim_telegram_update(v_id, v_chat_id);
