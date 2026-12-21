@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10121b">
+<title>LYBERT AI · Локальная модель</title>
+<style>
+:root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0d0f17;color:#f4f5fb}
+*{box-sizing:border-box}body{margin:0;padding:22px 15px;max-width:720px;margin-inline:auto;min-height:100vh;background:radial-gradient(ellipse at 70% -10%,#29234a 0,transparent 42%),#0d0f17}
+.logo{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#b7a5ff,#6650d2);color:#171324;font-size:22px}
+h1{font-size:24px;margin:14px 0 7px}p{color:#aab1c4;line-height:1.55}.card{background:#171a26;border:1px solid #30364a;border-radius:16px;padding:16px;margin:14px 0}
+button,textarea{font:inherit}button{width:100%;padding:14px;border:0;border-radius:12px;background:#9580ff;color:#171324;font-weight:750;font-size:15px}button:disabled{opacity:.5}textarea{width:100%;min-height:90px;padding:12px;border:1px solid #394057;border-radius:12px;background:#0e111a;color:#fff;resize:vertical}
+.status{font-size:13px;color:#c9c1ff;white-space:pre-wrap;line-height:1.5}.bar{height:8px;background:#30364a;border-radius:8px;overflow:hidden;margin:12px 0}.fill{height:100%;width:0;background:#9a83ff;transition:width .2s}.answer{white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere}.small{font-size:12px;color:#8992aa}.pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#292442;color:#cfc5ff;font-size:12px}
+</style>
+</head>
+<body>
+<div class="logo">✳</div>
+<h1>Локальная модель LYBERT</h1>
+<p>Пробный запуск небольшой языковой модели прямо в Safari. Вычисления выполняются на устройстве. Серверный ИИ и API-ключи не используются.</p>
+<div class="card">
+ <div class="pill">SmolLM2 · 135M · Q4</div>
+ <p>Первичная загрузка около 180–200 МБ плюс служебные файлы. Скачивание начнётся только после нажатия кнопки. Safari может выгрузить вкладку, если устройству не хватит памяти.</p>
+ <button id="load">Загрузить модель на устройство</button>
+ <div class="bar"><div class="fill" id="fill"></div></div>
+ <div class="status" id="status">Модель ещё не загружена.</div>
+</div>
+<div class="card">
+ <label for="prompt">Тестовый запрос</label>
+ <textarea id="prompt">Привет! Коротко объясни, что ты умеешь.</textarea>
+ <button id="ask" disabled style="margin-top:10px">Спросить локальную модель</button>
+</div>
+<div class="card">
+ <div class="small">Ответ модели</div>
+ <p class="answer" id="answer">Здесь появится ответ после запуска.</p>
+</div>
+<p class="small">Экспериментальная проверка. Модель небольшая, поэтому качество ответов и скорость будут заметно ниже облачных нейросетей. Не закрывай Safari во время первой загрузки.</p>
+<script type="module">
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
+const $=id=>document.getElementById(id);
+env.allowRemoteModels=true;
+env.allowLocalModels=false;
+env.useBrowserCache=true;
+env.backends.onnx.wasm.numThreads=1;
+let generator=null,loading=false;
+function setStatus(s,p){$('status').textContent=s;if(Number.isFinite(p))$('fill').style.width=Math.max(0,Math.min(100,p))+'%'}
+$('load').onclick=async()=>{
+ if(generator||loading)return;loading=true;$('load').disabled=true;
+ setStatus('Подключаем движок WebAssembly…',2);
+ try{
+  generator=await pipeline('text-generation','onnx-community/SmolLM2-135M-Instruct-ONNX-MHA',{
+   device:'wasm',dtype:'q4',
+   progress_callback:x=>{
+    if(x.status==='progress')setStatus('Загрузка '+(x.file||'файла модели')+' · '+Math.round(x.progress||0)+'%',x.progress||0);
+    else if(x.status==='initiate')setStatus('Началась загрузка '+(x.file||'компонента')+'…',3);
+    else if(x.status==='done')setStatus('Файл готов: '+(x.file||''),100);
+    else if(x.status==='ready')setStatus('Компонент готов.',100);
+   }
+  });
+  setStatus('Модель загружена и готова к работе. Первый ответ может появляться медленно.',100);
+  $('ask').disabled=false;$('load').textContent='Модель загружена';
+ }catch(e){
+  generator=null;$('load').disabled=false;
+  setStatus('Не удалось запустить модель: '+(e?.message||String(e))+'\nМожно обновить страницу и повторить попытку. Если Safari перезагрузил вкладку, вероятно, не хватило памяти.',0);
+ }finally{loading=false}
+};
+$('ask').onclick=async()=>{
+ if(!generator)return;$('ask').disabled=true;$('answer').textContent='Модель генерирует ответ…';
+ const start=performance.now();
+ try{
+  const result=await generator([{role:'user',content:$('prompt').value}],{max_new_tokens:100,do_sample:false});
+  const generated=result?.[0]?.generated_text;
+  let answer='';
+  if(Array.isArray(generated)){answer=generated.slice(1).map(x=>x.content||'').join('\n').trim();}
+  else if(typeof generated==='string'){answer=generated;}
+  $('answer').textContent=(answer||JSON.stringify(result))+'\n\nВремя: '+((performance.now()-start)/1000).toFixed(1)+' сек.';
+ }catch(e){$('answer').textContent='Ошибка генерации: '+(e?.message||String(e))}
+ finally{$('ask').disabled=false}
+};
+</script>
+</body>
+</html>
