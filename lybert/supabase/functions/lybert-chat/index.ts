@@ -94,15 +94,24 @@ Deno.serve(async (req: Request) => {
       if (userText === "/forget" || userText.startsWith("/forget ")) {
         const phrase = userText.slice(7).trim();
         if (!phrase) return json({ text: "Напиши, что именно забыть: /forget текст" });
-        const filters = new URLSearchParams({ chat_id: `eq.${chatId}`, content: `ilike.*${phrase}*` });
-        await db(`telegram_memories?${filters.toString()}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
-        return json({ text: "Проверил сохранённые воспоминания и удалил совпадающие записи, если они были." });
+        const rows = await db(`telegram_memories?chat_id=eq.${chatId}&select=id,content`);
+        const needle = phrase.toLocaleLowerCase();
+        const matches = (rows || []).filter((row: any) => String(row.content || "").toLocaleLowerCase().includes(needle));
+        await Promise.all(matches.map((row: any) =>
+          db(`telegram_memories?id=eq.${encodeURIComponent(row.id)}&chat_id=eq.${chatId}`, {
+            method: "DELETE", headers: { Prefer: "return=minimal" }
+          })
+        ));
+        return json({ text: matches.length
+          ? `Удалено воспоминаний: ${matches.length}.`
+          : "Совпадающих воспоминаний не найдено." });
       }
 
-      const [, conversations] = await Promise.all([
+      const [, initialConversations] = await Promise.all([
         updateProfile(),
         db(`telegram_conversations?chat_id=eq.${chatId}&is_active=eq.true&select=id&limit=1`)
       ]);
+      let conversations = initialConversations;
       let conversation = conversations?.[0];
       if (!conversation) {
         conversations = await db("telegram_conversations?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ chat_id: chatId, title: userText.slice(0, 70), is_active: true }) });
