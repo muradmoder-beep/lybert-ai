@@ -1,5 +1,10 @@
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { requiresApproval, validateAgentPlan, type AgentToolDefinition } from "./contracts.ts";
+
+function assertEquals(actual: unknown, expected: unknown, message = "Values differ") {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
 
 const tools: AgentToolDefinition[] = [
   { name: "memory.search", description: "Search own memory", risk: "read", inputSchema: {}, timeoutMs: 3000, maxOutputChars: 2000 },
@@ -42,7 +47,7 @@ Deno.test("rejects plans with too many steps", () => {
   assertEquals(result, { ok: false, reason: "invalid_step_count" });
 });
 
-Deno.test("rejects non-JSON and oversized values", () => {
+Deno.test("rejects non-JSON values", () => {
   const result = validateAgentPlan({
     ...validPlan,
     steps: [{ ...validPlan.steps[0], input: { value: Number.POSITIVE_INFINITY } }],
