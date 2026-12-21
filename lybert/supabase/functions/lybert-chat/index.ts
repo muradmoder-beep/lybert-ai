@@ -84,6 +84,9 @@ Deno.serve(async (req: Request) => {
       const userText = String(body?.message || "").trim().slice(0, 12000);
       if (!userText) return json({ error: "Сообщение пустое." }, 400);
 
+      if (userText === "/help" || userText === "/help@" ) {
+        return json({ text: "Команды LYBERT AI:\n/new — начать новый диалог, сохранив важные воспоминания.\n/memory — посмотреть, что я запомнил.\n/forget текст — удалить совпадающее воспоминание.\n/help — показать эту справку.\n\nМожешь просто написать мне вопрос или попросить «запомни», чтобы сохранить важную информацию." });
+      }
       if (userText === "/memory") {
         const rows = await db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=30`);
         return json({ text: rows?.length ? "Вот что я запомнил:\n" + rows.map((m: any) => "• " + m.content).join("\n") : "Пока долговременных воспоминаний нет. Расскажи, что важно запомнить." });
