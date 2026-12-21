@@ -35,8 +35,12 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
 
   const auth = req.headers.get("authorization") || "";
+  const internalSecret = Deno.env.get("LYBERT_INTERNAL_SECRET");
   const telegramToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
-  const isTelegram = !!telegramToken && auth === `Bearer ${telegramToken}`;
+  // Transitional fallback: once LYBERT_INTERNAL_SECRET is configured, the Telegram token is no longer accepted here.
+  const isTelegram = internalSecret
+    ? auth === `Bearer ${internalSecret}`
+    : !!telegramToken && auth === `Bearer ${telegramToken}`;
 
   if (!isTelegram) {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
