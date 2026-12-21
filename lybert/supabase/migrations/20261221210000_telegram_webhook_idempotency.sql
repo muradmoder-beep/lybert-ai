@@ -17,6 +17,17 @@ alter table public.telegram_updates enable row level security;
 revoke all on table public.telegram_updates from public, anon, authenticated;
 grant all on table public.telegram_updates to service_role;
 
+-- A retried Edge Function request reuses the same user message and assistant reply.
+alter table public.telegram_messages
+  add column if not exists telegram_update_id bigint,
+  add column if not exists reply_to_update_id bigint;
+
+create unique index if not exists telegram_messages_telegram_update_id_uidx
+  on public.telegram_messages (telegram_update_id);
+
+create unique index if not exists telegram_messages_reply_to_update_id_uidx
+  on public.telegram_messages (reply_to_update_id);
+
 create or replace function public.claim_telegram_update(p_update_id bigint, p_chat_id bigint)
 returns table(state text, response_text text)
 language plpgsql
@@ -111,9 +122,115 @@ begin
 end;
 $$;
 
+-- /new is a single transaction: retrying the same update cannot create another conversation.
+create or replace function public.start_new_telegram_conversation(
+  p_update_id bigint,
+  p_chat_id bigint,
+  p_username text,
+  p_first_name text,
+  p_last_name text
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_status text;
+  v_response text;
+begin
+  select status, response_text into v_status, v_response
+  from public.telegram_updates
+  where update_id = p_update_id and chat_id = p_chat_id
+  for update;
+
+  if v_status = 'completed' then
+    return v_response;
+  end if;
+  if v_status is distinct from 'processing' then
+    raise exception 'Telegram update is not claimed';
+  end if;
+
+  insert into public.telegram_profiles(chat_id, username, first_name, last_name, updated_at)
+  values (p_chat_id, p_username, p_first_name, p_last_name, now())
+  on conflict (chat_id) do update
+    set username = excluded.username,
+        first_name = excluded.first_name,
+        last_name = excluded.last_name,
+        updated_at = now();
+
+  update public.telegram_conversations
+  set is_active = false, updated_at = now()
+  where chat_id = p_chat_id and is_active = true;
+
+  insert into public.telegram_conversations(chat_id, title, is_active)
+  values (p_chat_id, 'Новый диалог', true);
+
+  v_response := 'Начали новый диалог. Я сохраню важные факты о тебе и смогу учитывать их в следующих беседах.';
+  update public.telegram_updates
+  set status = 'completed', response_text = v_response, locked_at = null, updated_at = now()
+  where update_id = p_update_id and chat_id = p_chat_id;
+
+  return v_response;
+end;
+$$;
+
+-- /forget deletes matching memories and records its reply atomically.
+create or replace function public.forget_telegram_memories(
+  p_update_id bigint,
+  p_chat_id bigint,
+  p_phrase text
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_status text;
+  v_response text;
+  v_deleted integer;
+begin
+  select status, response_text into v_status, v_response
+  from public.telegram_updates
+  where update_id = p_update_id and chat_id = p_chat_id
+  for update;
+
+  if v_status = 'completed' then
+    return v_response;
+  end if;
+  if v_status is distinct from 'processing' then
+    raise exception 'Telegram update is not claimed';
+  end if;
+
+  with deleted as (
+    delete from public.telegram_memories
+    where chat_id = p_chat_id
+      and strpos(lower(content), lower(p_phrase)) > 0
+    returning 1
+  )
+  select count(*) into v_deleted from deleted;
+
+  v_response := case
+    when v_deleted > 0 then 'Удалено воспоминаний: ' || v_deleted::text || '.'
+    else 'Совпадающих воспоминаний не найдено.'
+  end;
+
+  update public.telegram_updates
+  set status = 'completed', response_text = v_response, locked_at = null, updated_at = now()
+  where update_id = p_update_id and chat_id = p_chat_id;
+
+  return v_response;
+end;
+$$;
+
 revoke all on function public.claim_telegram_update(bigint, bigint) from public, anon, authenticated;
 revoke all on function public.complete_telegram_update(bigint, text) from public, anon, authenticated;
 revoke all on function public.release_telegram_update(bigint) from public, anon, authenticated;
+revoke all on function public.start_new_telegram_conversation(bigint, bigint, text, text, text) from public, anon, authenticated;
+revoke all on function public.forget_telegram_memories(bigint, bigint, text) from public, anon, authenticated;
 grant execute on function public.claim_telegram_update(bigint, bigint) to service_role;
 grant execute on function public.complete_telegram_update(bigint, text) to service_role;
 grant execute on function public.release_telegram_update(bigint) to service_role;
+grant execute on function public.start_new_telegram_conversation(bigint, bigint, text, text, text) to service_role;
+grant execute on function public.forget_telegram_memories(bigint, bigint, text) to service_role;
