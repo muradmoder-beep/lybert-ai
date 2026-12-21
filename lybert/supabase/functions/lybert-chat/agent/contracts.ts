@@ -47,6 +47,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function matchesSchema(value: unknown, schema: unknown): boolean {
+  if (!isRecord(schema)) return false;
+  const type = schema.type;
+  if (type === "object") {
+    if (!isRecord(value)) return false;
+    const properties = isRecord(schema.properties) ? schema.properties : {};
+    const required = Array.isArray(schema.required) ? schema.required : [];
+    if (!required.every((key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(value, key))) return false;
+    if (schema.additionalProperties === false && Object.keys(value).some((key) => !(key in properties))) return false;
+    return Object.entries(value).every(([key, item]) =>
+      key in properties ? matchesSchema(item, properties[key]) : schema.additionalProperties !== false
+    );
+  }
+  if (type === "string") {
+    if (typeof value !== "string") return false;
+    if (typeof schema.minLength === "number" && value.length < schema.minLength) return false;
+    if (typeof schema.maxLength === "number" && value.length > schema.maxLength) return false;
+  } else if (type === "number") {
+    if (typeof value !== "number" || !Number.isFinite(value)) return false;
+  } else if (type === "integer") {
+    if (typeof value !== "number" || !Number.isSafeInteger(value)) return false;
+  } else if (type === "boolean") {
+    if (typeof value !== "boolean") return false;
+  } else if (type === "array") {
+    if (!Array.isArray(value)) return false;
+    if (typeof schema.maxItems === "number" && value.length > schema.maxItems) return false;
+    if (schema.items !== undefined && !value.every((item) => matchesSchema(item, schema.items))) return false;
+  } else if (type !== undefined) {
+    return false;
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.some((allowed) => JSON.stringify(allowed) === JSON.stringify(value))) return false;
+  return true;
+}
+
 function isJsonValue(value: unknown, depth = 0): value is JsonValue {
   if (depth > 8) return false;
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
@@ -85,7 +119,7 @@ export function validateAgentPlan(
       return { ok: false, reason: "invalid_step_id" };
     }
     if (typeof tool !== "string" || !allowed.has(tool)) return { ok: false, reason: "unknown_tool" };
-    if (!isRecord(input) || !isJsonValue(input) || new TextEncoder().encode(JSON.stringify(input)).length > MAX_INPUT_BYTES) {
+    if (!isRecord(input) || !isJsonValue(input) || new TextEncoder().encode(JSON.stringify(input)).length > MAX_INPUT_BYTES || !matchesSchema(input, allowed.get(tool)!.inputSchema)) {
       return { ok: false, reason: "invalid_tool_input" };
     }
     if (typeof rationale !== "string" || rationale.trim().length === 0 || rationale.length > MAX_RATIONALE) {
