@@ -49,13 +49,13 @@ $('load').onclick=async()=>{
   env.allowLocalModels=false;
   env.useBrowserCache=true;
   env.backends.onnx.wasm.numThreads=1;
-  stage='проверка доступа Safari к config.json';
-  setStatus('Проверяем доступ к конфигурации модели…',4);
-  const probeUrl='https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX-MHA/resolve/main/config.json';
+  stage='проверка raw-доступа Safari к config.json';
+  setStatus('Проверяем альтернативный raw-адрес конфигурации модели…',4);
+  const probeUrl='https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX-MHA/raw/main/config.json';
   const probe=await fetch(probeUrl,{mode:'cors',cache:'no-store',redirect:'follow'});
   if(!probe.ok) throw new Error('Проверка config.json: HTTP '+probe.status+' · '+probe.url);
   const probeJson=await probe.json();
-  setStatus('Проверка прошла: config.json получен через fetch. Загружаем движок модели…',5);
+  setStatus('Raw-проверка прошла: config.json получен через fetch. Проверяем загрузчик модели…',5);
   if(!probeJson || typeof probeJson!=='object') throw new Error('config.json вернул некорректный ответ');
   stage='загрузка модели через Transformers.js';
   setStatus('Соединение с Hugging Face работает. Загружаем модель…',6);
