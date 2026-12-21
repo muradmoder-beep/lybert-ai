@@ -42,11 +42,11 @@ env.allowRemoteModels=true;
 env.allowLocalModels=false;
 env.useBrowserCache=true;
 env.backends.onnx.wasm.numThreads=1;
-let generator=null,loading=false;
+let generator=null,loading=false,stage='подготовка';
 function setStatus(s,p){$('status').textContent=s;if(Number.isFinite(p))$('fill').style.width=Math.max(0,Math.min(100,p))+'%'}
 $('load').onclick=async()=>{
  if(generator||loading)return;loading=true;$('load').disabled=true;
- setStatus('Подключаем движок WebAssembly…',2);
+ stage='загрузка библиотеки Transformers.js';setStatus('Подключаем движок WebAssembly…',2);
  try{
   generator=await pipeline('text-generation','onnx-community/SmolLM2-135M-Instruct-ONNX-MHA',{
    device:'wasm',dtype:'q4',
