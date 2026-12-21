@@ -82,27 +82,6 @@ Deno.serve(async (req: Request) => {
         return raw ? JSON.parse(raw) : null;
       };
 
-      // Agent tools stay unavailable unless an operator explicitly enables the server-side flag.
-      // This internal probe is not routed from ordinary Telegram messages by the Worker.
-      if (body.action === "agent_memory_search") {
-        if (Deno.env.get("LYBERT_AGENT_ENABLED") !== "true") {
-          return json({ error: "Agent tools are disabled." }, 404);
-        }
-        const tool = createSupabaseTelegramMemorySearchTool(String(chatId), {
-          supabaseUrl,
-          serviceRoleKey: serviceKey,
-        });
-        const input: Record<string, JsonValue> = {
-          query: typeof body.query === "string" ? body.query : "",
-        };
-        if (typeof body.limit === "number") input.limit = body.limit;
-        const memories = await tool.handler(input, {
-          userId: String(chatId),
-          requestId: `memory-probe-${Number.isSafeInteger(Number(body.update_id)) ? Number(body.update_id) : "internal"}`,
-        });
-        return json({ memories });
-      }
-
       // Model-driven planning remains internal and disabled unless an operator enables it.
       // Cloudflare Worker intentionally does not forward ordinary Telegram messages to this action.
       if (body.action === "agent_task") {
@@ -110,6 +89,14 @@ Deno.serve(async (req: Request) => {
           return json({ error: "Agent tools are disabled." }, 404);
         }
         if (!apiKey) return json({ error: "Agent planner is unavailable." }, 503);
+        const agentUpdateId = Number(body.update_id);
+        if (!Number.isSafeInteger(agentUpdateId)) return json({ error: "A claimed Telegram update is required." }, 400);
+        const claimedUpdates = await db(
+          `telegram_updates?update_id=eq.${agentUpdateId}&chat_id=eq.${chatId}&status=eq.processing&select=update_id&limit=1`,
+        );
+        if (!Array.isArray(claimedUpdates) || claimedUpdates.length !== 1) {
+          return json({ error: "The Telegram update is not authorized for this agent task." }, 403);
+        }
         const tool = createSupabaseTelegramMemorySearchTool(String(chatId), {
           supabaseUrl,
           serviceRoleKey: serviceKey,
@@ -120,7 +107,7 @@ Deno.serve(async (req: Request) => {
           [tool],
           {
             userId: String(chatId),
-            requestId: `agent-task-${Number.isSafeInteger(Number(body.update_id)) ? Number(body.update_id) : "internal"}`,
+            requestId: `agent-task-${agentUpdateId}`,
           },
           async (prompt) => await gemini(
             apiKey,
