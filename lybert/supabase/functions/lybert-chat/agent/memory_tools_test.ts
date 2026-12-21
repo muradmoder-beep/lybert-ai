@@ -77,3 +77,53 @@ Deno.test("memory search clamps and sanitizes returned memory records", async ()
     assertEquals(output[0].importance, 5);
   }
 });
+
+
+Deno.test("Supabase memory backend scopes every query to the trusted chat ID", async () => {
+  let requestedUrl = "";
+  let authorization = "";
+  const backend = createSupabaseMemorySearchBackend({
+    supabaseUrl: "https://example.supabase.co/",
+    serviceRoleKey: "test-service-role",
+    fetcher: async (input, init) => {
+      requestedUrl = String(input);
+      authorization = new Headers(init?.headers).get("Authorization") || "";
+      return Response.json([
+        { content: "Project has a literal * marker", category: "project", importance: 4 },
+        { content: "A different unrelated memory", category: "general", importance: 2 },
+      ]);
+    },
+  });
+
+  const rows = await backend("trusted-chat-777", "*", 5);
+  const url = new URL(requestedUrl);
+  assertEquals(url.pathname, "/rest/v1/telegram_memories");
+  assertEquals(url.searchParams.get("chat_id"), "eq.trusted-chat-777");
+  assertEquals(url.searchParams.get("limit"), "100");
+  assertEquals(authorization, "Bearer test-service-role");
+  assertEquals(rows.map((row) => row.content), ["Project has a literal * marker"]);
+});
+
+Deno.test("Supabase memory backend rejects bad credentials and hides database errors", async () => {
+  let invalidConfigRejected = false;
+  try {
+    createSupabaseMemorySearchBackend({ supabaseUrl: "not-a-url", serviceRoleKey: "secret" });
+  } catch {
+    invalidConfigRejected = true;
+  }
+  assertEquals(invalidConfigRejected, true);
+
+  const backend = createSupabaseMemorySearchBackend({
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "test-service-role",
+    fetcher: async () => new Response("sensitive database detail", { status: 500 }),
+  });
+  let message = "";
+  try {
+    await backend("trusted-chat-777", "memory", 5);
+  } catch (error) {
+    message = error instanceof Error ? error.message : "";
+  }
+  assertEquals(message, "Memory storage is temporarily unavailable.");
+  assertEquals(message.includes("sensitive"), false);
+});
