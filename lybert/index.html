@@ -137,7 +137,7 @@ function authCredentials(){
   const email=$('email').value.trim().toLowerCase();
   const password=$('password').value;
   if(!email){status('Введи адрес электронной почты.',true);$('email').focus();return null}
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){status('Проверь формат электронной почты.',true);$('email').focus();return null}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){status('Проверь формат электронной почты.',true);$('email').focus();return null}
   if(password.length<6){status('Пароль должен содержать минимум 6 символов.',true);$('password').focus();return null}
   return {email,password};
 }
