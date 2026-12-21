@@ -116,8 +116,18 @@ async function handleTelegram(request, env) {
     }
 
     const answer = String(result?.text || result?.error || "Не получилось получить ответ. Попробуй ещё раз.").slice(0, 4000);
-    // The Edge Function persists the completed result before returning it.
-    // The Worker only sends the already-persisted reply to Telegram.
+    // Agent results are produced in the Worker branch, so persist their reply
+    // through the same idempotency RPC before sending it to Telegram.
+    if (text.startsWith("/agent ")) {
+      const completed = await callFunction({
+        action: "complete_update",
+        chat_id: chatId,
+        update_id: updateId,
+        response_text: answer
+      });
+      if (completed?.ok !== true) throw new Error("Could not persist agent update response");
+    }
+    // Other Edge Function actions persist their replies before returning.
     await telegram(token, "sendMessage", { chat_id: chatId, text: answer });
     return new Response("ok");
   } catch (error) {
