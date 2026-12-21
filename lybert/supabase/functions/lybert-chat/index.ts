@@ -1,7 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createSupabaseTelegramMemorySearchTool } from "./agent/memory_tools.ts";
 import { runAgentTask } from "./agent/planner.ts";
-import type { JsonValue } from "./agent/contracts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
