@@ -65,5 +65,14 @@ LYBERT is evolving from a Telegram chatbot into a personal AI assistant with a t
 - User-facing responses accurately distinguish proposed, awaiting approval, running, completed, and failed actions.
 - Secrets and private user data are excluded from logs and model prompts unless strictly required.
 
+## Current implementation status (feature branch only)
+- Added typed agent plan, tool, result, and approval contracts.
+- Added bounded plan validation, including strict per-tool JSON input schemas.
+- Added a deterministic executor that only invokes server-registered handlers, enforces per-step and total time limits, bounds outputs, and stops on cancellation or errors.
+- Write-capable tools return `awaiting_approval`; no write handler is executed by this foundation.
+- Added Deno tests for validation, allowlisting, schema enforcement, approval gating, timeouts, failures, and cancellation.
+- Added a GitHub Actions workflow to run the agent safety tests.
+- This module is not wired into the live Telegram request path and has not been deployed. Existing production behavior remains unchanged.
+
 ## Immediate next implementation
-Implement Phase 0 contracts and tests, then Phase 1 read-only agent foundation behind a feature flag. Keep the existing Telegram chat path as the fallback until the new path passes tests.
+Add a minimal read-only registry backed by the authenticated user's own memory and conversation data, then connect it behind a server-side feature flag with legacy chat fallback. Verify data isolation and CI results before considering any production rollout.
