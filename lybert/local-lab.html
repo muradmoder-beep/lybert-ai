@@ -16,6 +16,7 @@ button,textarea{font:inherit}button{width:100%;padding:14px;border:0;border-radi
 </head>
 <body>
 <div class="logo">✳</div>
+<div class="small" id="build">Сборка: 21.12.2026 · диагностическая версия 2</div>
 <h1>Локальная модель LYBERT</h1>
 <p>Пробный запуск небольшой языковой модели прямо в Safari. Вычисления выполняются на устройстве. Серверный ИИ и API-ключи не используются.</p>
 <div class="card">
@@ -51,9 +52,10 @@ $('load').onclick=async()=>{
   stage='проверка доступа Safari к config.json';
   setStatus('Проверяем доступ к конфигурации модели…',4);
   const probeUrl='https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX-MHA/resolve/main/config.json';
-  const probe=await fetch(probeUrl,{mode:'cors',cache:'no-store'});
-  if(!probe.ok) throw new Error('Проверка config.json: HTTP '+probe.status);
+  const probe=await fetch(probeUrl,{mode:'cors',cache:'no-store',redirect:'follow'});
+  if(!probe.ok) throw new Error('Проверка config.json: HTTP '+probe.status+' · '+probe.url);
   const probeJson=await probe.json();
+  setStatus('Проверка прошла: config.json получен через fetch. Загружаем движок модели…',5);
   if(!probeJson || typeof probeJson!=='object') throw new Error('config.json вернул некорректный ответ');
   stage='загрузка модели через Transformers.js';
   setStatus('Соединение с Hugging Face работает. Загружаем модель…',6);
@@ -71,7 +73,7 @@ $('load').onclick=async()=>{
   $('ask').disabled=false;$('load').textContent='Модель загружена';
  }catch(e){
   generator=null;$('load').disabled=false;
-  const detail=[e?.name,e?.message,e?.cause?.message].filter(Boolean).join(' · ');
+  const detail=[e?.name,e?.message,e?.cause?.message,e?.stack?.split('\n')?.[1]?.trim()].filter(Boolean).join(' · ');
   setStatus('Сбой на этапе: '+stage+'\nОшибка: '+(detail||String(e))+'\nОбнови страницу и попробуй ещё раз. Если Safari перезагрузил вкладку, возможно, не хватило памяти.',0);
  }finally{loading=false}
 };
