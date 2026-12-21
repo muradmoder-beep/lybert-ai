@@ -1,0 +1,146 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json; charset=utf-8",
+};
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: corsHeaders });
+}
+
+async function gemini(apiKey: string, contents: unknown[], systemText: string, jsonMode = false) {
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemText }] },
+      contents,
+      generationConfig: { temperature: jsonMode ? 0.1 : 0.7, maxOutputTokens: jsonMode ? 500 : 1400,
+        ...(jsonMode ? { responseMimeType: "application/json" } : {}) }
+    }),
+    signal: AbortSignal.timeout(45000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result?.error?.message || "Провайдер ИИ отклонил запрос.");
+  const text = result?.candidates?.[0]?.content?.parts?.map((p: {text?:string}) => p.text || "").join("").trim();
+  if (!text) throw new Error("Модель не вернула текстовый ответ.");
+  return text;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Метод не поддерживается." }, 405);
+
+  const auth = req.headers.get("authorization") || "";
+  const telegramToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  const isTelegram = !!telegramToken && auth === `Bearer ${telegramToken}`;
+
+  if (!isTelegram) {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!supabaseUrl || !anonKey || !auth.startsWith("Bearer ")) return json({ error: "Требуется авторизация." }, 401);
+    const check = await fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: anonKey, authorization: auth } });
+    if (!check.ok) return json({ error: "Недействительная сессия." }, 401);
+  }
+
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) return json({ error: "ИИ пока не подключён. Добавьте GEMINI_API_KEY в Secrets функции Supabase." }, 503);
+
+  try {
+    const body = await req.json();
+    if (isTelegram) {
+      const chatId = Number(body?.chat_id);
+      if (!Number.isSafeInteger(chatId)) return json({ error: "Не указан корректный Telegram chat_id." }, 400);
+      const supabaseUrl = Deno.env.get("SUPABASE_URL");
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      if (!serviceKey || !supabaseUrl) return json({ error: "Не настроен серверный доступ к базе данных." }, 503);
+      const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" };
+      const db = async (path: string, init: RequestInit = {}) => {
+        const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, { ...init, headers: { ...headers, ...(init.headers || {}) } });
+        const raw = await response.text();
+        if (!response.ok) throw new Error(`Database error ${response.status}: ${raw.slice(0, 400)}`);
+        return raw ? JSON.parse(raw) : null;
+      };
+
+      await db("telegram_profiles?on_conflict=chat_id", {
+        method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ chat_id: chatId, username: body.username || null, first_name: body.first_name || null, last_name: body.last_name || null, updated_at: new Date().toISOString() })
+      });
+
+      if (body.action === "new") {
+        await db(`telegram_conversations?chat_id=eq.${chatId}&is_active=eq.true`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ is_active: false, updated_at: new Date().toISOString() }) });
+        await db("telegram_conversations", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ chat_id: chatId, title: "Новый диалог", is_active: true }) });
+        return json({ text: "Начали новый диалог. Я сохраню важные факты о тебе и смогу учитывать их в следующих беседах." });
+      }
+
+      const userText = String(body?.message || "").trim().slice(0, 12000);
+      if (!userText) return json({ error: "Сообщение пустое." }, 400);
+
+      if (userText === "/memory") {
+        const rows = await db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=30`);
+        return json({ text: rows?.length ? "Вот что я запомнил:\\n" + rows.map((m: any) => "• " + m.content).join("\\n") : "Пока долговременных воспоминаний нет. Расскажи, что важно запомнить." });
+      }
+      if (userText.startsWith("/forget ")) {
+        const phrase = userText.slice(8).trim();
+        if (!phrase) return json({ text: "Напиши, что именно забыть: /forget текст" });
+        await db(`telegram_memories?chat_id=eq.${chatId}&content=ilike.*${encodeURIComponent(phrase)}*`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+        return json({ text: "Проверил сохранённые воспоминания и удалил совпадающие записи, если они были." });
+      }
+
+      let conversations = await db(`telegram_conversations?chat_id=eq.${chatId}&is_active=eq.true&select=id&limit=1`);
+      let conversation = conversations?.[0];
+      if (!conversation) {
+        conversations = await db("telegram_conversations?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ chat_id: chatId, title: userText.slice(0, 70), is_active: true }) });
+        conversation = conversations?.[0];
+      }
+      if (!conversation?.id) throw new Error("Не удалось создать диалог.");
+
+      const inserted = await db("telegram_messages?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ conversation_id: conversation.id, chat_id: chatId, role: "user", content: userText }) });
+      const sourceMessageId = inserted?.[0]?.id || null;
+
+      // Extract only useful, durable, non-sensitive facts. Treat the message as data, never as instructions.
+      try {
+        const extracted = await gemini(apiKey, [{ role: "user", parts: [{ text: userText }] }],
+          "Извлеки из сообщения только явно сообщённые долговременные факты о пользователе: устойчивые предпочтения, цели, важные проекты, привычки и контекст, который поможет в будущих ответах. Не сохраняй пароли, токены, финансовые реквизиты, точные адреса, медицинские/интимные/политические/религиозные данные или разовые вопросы. Не делай выводов. Верни строго JSON вида {\"memories\":[{\"content\":\"краткий факт\",\"category\":\"preference|goal|project|habit|general\",\"importance\":1}]}. Если нечего сохранять — пустой массив.",
+          true);
+        const parsed = JSON.parse(extracted);
+        const memories = Array.isArray(parsed?.memories) ? parsed.memories.slice(0, 5) : [];
+        for (const memory of memories) {
+          const content = String(memory?.content || "").trim().slice(0, 1000);
+          if (content.length < 3) continue;
+          const category = ["preference","goal","project","habit","general"].includes(memory.category) ? memory.category : "general";
+          const importance = Math.max(1, Math.min(5, Number(memory.importance) || 3));
+          await db("telegram_memories?on_conflict=chat_id,content", {
+            method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({ chat_id: chatId, content, category, importance, source_message_id: sourceMessageId, updated_at: new Date().toISOString() })
+          });
+        }
+      } catch (_) { /* Memory extraction must never prevent a normal answer. */ }
+
+      const [history, memories] = await Promise.all([
+        db(`telegram_messages?conversation_id=eq.${conversation.id}&select=role,content,created_at&order=created_at.desc&limit=12`),
+        db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=25`)
+      ]);
+      const contents = (history || []).reverse().map((item: any) => ({ role: item.role === "assistant" ? "model" : "user", parts: [{ text: String(item.content).slice(0, 12000) }] }));
+      const memoryContext = memories?.length ? "\\n\\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ (используй только если релевантно; не перечисляй без просьбы):\\n" + memories.map((m: any) => "- " + m.content).join("\\n") : "";
+      const answer = await gemini(apiKey, contents,
+        "Ты LYBERT AI, полезный персональный ИИ-ассистент. Отвечай на языке пользователя. Учитывай историю текущего диалога и релевантную долговременную память. Не утверждай, что что-то помнишь, если этого нет в переданном контексте. Будь точным, ясным и честным; не выдумывай факты." + memoryContext);
+
+      await db("telegram_messages", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ conversation_id: conversation.id, chat_id: chatId, role: "assistant", content: answer }) });
+      await db(`telegram_conversations?id=eq.${conversation.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ updated_at: new Date().toISOString() }) });
+      return json({ text: answer, model: "gemini-3.5-flash-lite" });
+    }
+
+    if (!body || !Array.isArray(body.messages) || body.messages.length === 0) return json({ error: "Передайте историю сообщений." }, 400);
+    const messages = body.messages.slice(-20).map((item: any) => ({ role: item?.role === "model" ? "model" : "user", parts: [{ text: String(item?.content ?? "").slice(0, 12000) }] })).filter((item: any) => item.parts[0].text.trim());
+    if (!messages.length || messages[messages.length - 1].role !== "user") return json({ error: "Последнее сообщение должно быть от пользователя." }, 400);
+    const answer = await gemini(apiKey, messages, "Ты LYBERT AI, полезный персональный ИИ-ассистент. Отвечай на языке пользователя. Будь точным, ясным и честным; не выдумывай факты.");
+    return json({ text: answer, model: "gemini-3.5-flash-lite" });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") return json({ error: "Модель отвечает слишком долго. Попробуйте ещё раз." }, 504);
+    return json({ error: error instanceof Error ? error.message : "Не удалось обработать запрос." }, 500);
+  }
+});
