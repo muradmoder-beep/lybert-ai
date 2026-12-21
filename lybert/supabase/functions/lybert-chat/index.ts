@@ -101,12 +101,6 @@ Deno.serve(async (req: Request) => {
         const released = await rpc("release_telegram_update", { p_update_id: updateId });
         return json({ ok: released === true });
       }
-      if (body.action === "start") {
-        const responseText = "Привет! Я LYBERT AI. Напиши мне сообщение — и я отвечу.";
-        await finalizeUpdate(responseText);
-        return json({ text: responseText });
-      }
-
       const updateId = Number.isSafeInteger(Number(body.update_id)) ? Number(body.update_id) : null;
       const finalizeUpdate = async (responseText: string) => {
         if (updateId === null) return;
@@ -116,6 +110,12 @@ Deno.serve(async (req: Request) => {
         });
         if (completed !== true) throw new Error("Could not persist Telegram update response");
       };
+
+      if (body.action === "start") {
+        const responseText = "Привет! Я LYBERT AI. Напиши мне сообщение — и я отвечу.";
+        await finalizeUpdate(responseText);
+        return json({ text: responseText });
+      }
 
       const updateProfile = () => db("telegram_profiles?on_conflict=chat_id", {
         method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
