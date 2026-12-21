@@ -113,12 +113,13 @@ function searchTokens(value: string): string[] {
 }
 
 function scoreMemory(query: string, content: string): number {
+  const normalizedQuery = query.toLocaleLowerCase("ru");
+  if (content.toLocaleLowerCase("ru").includes(normalizedQuery)) return 3;
   const queryTokens = searchTokens(query);
   const memoryTokens = new Set(searchTokens(content));
   if (!queryTokens.length) return 0;
   const overlap = queryTokens.filter((token) => memoryTokens.has(token)).length;
-  const phraseBonus = content.toLocaleLowerCase("ru").includes(query.toLocaleLowerCase("ru")) ? 2 : 0;
-  return overlap / queryTokens.length + phraseBonus;
+  return overlap / queryTokens.length;
 }
 
 /**
