@@ -91,3 +91,25 @@ Deno.test("enforces each registered tool input schema", () => {
   }, strictTools);
   assertEquals(valid.ok, true);
 });
+
+Deno.test("enforces numeric minimum and maximum in tool schemas", () => {
+  const numericTool: AgentToolDefinition = {
+    name: "memory.search",
+    description: "Search own memories",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string", minLength: 1, maxLength: 80 }, limit: { type: "integer", minimum: 1, maximum: 10 } },
+      required: ["query"],
+      additionalProperties: false,
+    },
+    timeoutMs: 3000,
+    maxOutputChars: 2000,
+  };
+  for (const limit of [0, 11, 1.5]) {
+    const result = validateAgentPlan({ ...validPlan, steps: [{ ...validPlan.steps[0], input: { query: "coffee", limit } }] }, [numericTool]);
+    assertEquals(result, { ok: false, reason: "invalid_tool_input" });
+  }
+  const valid = validateAgentPlan({ ...validPlan, steps: [{ ...validPlan.steps[0], input: { query: "coffee", limit: 10 } }] }, [numericTool]);
+  assertEquals(valid.ok, true);
+});
