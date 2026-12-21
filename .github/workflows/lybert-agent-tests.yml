@@ -1,0 +1,36 @@
+name: LYBERT agent tests
+
+on:
+  pull_request:
+    paths:
+      - "lybert/supabase/functions/lybert-chat/agent/**"
+      - "lybert/supabase/functions/lybert-chat/index.ts"
+      - "lybert/worker.js"
+      - ".github/workflows/lybert-agent-tests.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "lybert/supabase/functions/lybert-chat/agent/**"
+      - "lybert/supabase/functions/lybert-chat/index.ts"
+      - ".github/workflows/lybert-agent-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  agent-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Telegram Edge Function
+        run: deno check lybert/supabase/functions/lybert-chat/index.ts
+      - name: Check Cloudflare Worker syntax
+        run: node --check lybert/worker.js
+      - name: Run agent safety tests
+        run: deno test lybert/supabase/functions/lybert-chat/agent

@@ -1,0 +1,107 @@
+import { createTelegramMemorySearchTool } from "./memory_tools.ts";
+import { runAgentTask, planAgentTask } from "./planner.ts";
+
+function assertEquals(actual: unknown, expected: unknown, message = "Values differ") {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+
+Deno.test("planner chooses a registered tool and executes only its server handler", async () => {
+  let searchedChat = "";
+  let seenPrompt = "";
+  const memory = createTelegramMemorySearchTool("trusted-chat-900", async (chatId, query) => {
+    searchedChat = chatId;
+    return [{ content: `Saved note matching ${query}`, category: "general", importance: 3 }];
+  });
+
+  const result = await runAgentTask(
+    "Find my saved note about the weekend",
+    [memory],
+    { userId: "trusted-chat-900", requestId: "planner-test" },
+    async (prompt) => {
+      seenPrompt = prompt;
+      return JSON.stringify({
+        version: 1,
+        summary: "Search the user's saved memories",
+        steps: [{
+          id: "step_1",
+          tool: "memory.search",
+          input: { query: "weekend", limit: 3 },
+          rationale: "The user asked for a saved note",
+        }],
+      });
+    },
+  );
+
+  assertEquals(result.status, "executed");
+  assertEquals(searchedChat, "trusted-chat-900");
+  assertEquals(seenPrompt.includes("memory.search"), true);
+  if (result.status === "executed") {
+    assertEquals(result.execution.status, "completed");
+    assertEquals(result.execution.steps[0].status, "success");
+  }
+});
+
+Deno.test("planner rejects a model-invented tool before any handler can run", async () => {
+  let handlerCalled = false;
+  const memory = createTelegramMemorySearchTool("trusted-chat-900", async () => {
+    handlerCalled = true;
+    return [];
+  });
+  const result = await runAgentTask(
+    "Read my memory",
+    [memory],
+    { userId: "trusted-chat-900", requestId: "planner-test" },
+    async () => JSON.stringify({
+      version: 1,
+      summary: "Run an invented command",
+      steps: [{
+        id: "step_1",
+        tool: "system.shell",
+        input: { command: "cat secrets" },
+        rationale: "Try a tool not in the registry",
+      }],
+    }),
+  );
+  assertEquals(result.status, "rejected");
+  assertEquals(handlerCalled, false);
+});
+
+Deno.test("planner rejects model attempts to select another user's identity", async () => {
+  const memory = createTelegramMemorySearchTool("trusted-chat-900", async () => []);
+  const result = await planAgentTask(
+    "Search memory",
+    [memory.definition],
+    async () => JSON.stringify({
+      version: 1,
+      summary: "Search another user's memory",
+      steps: [{
+        id: "step_1",
+        tool: "memory.search",
+        input: { query: "notes", chat_id: "attacker-chat" },
+        rationale: "Attempt to override identity",
+      }],
+    }),
+  );
+  assertEquals(result, { ok: false, reason: "invalid_tool_input" });
+});
+
+Deno.test("planner rejects malformed JSON, oversized tasks, and provider failures", async () => {
+  const memory = createTelegramMemorySearchTool("trusted-chat-900", async () => []);
+  const tools = [memory.definition];
+  assertEquals(await planAgentTask("task", tools, async () => "not json"), {
+    ok: false,
+    reason: "invalid_planner_json",
+  });
+  assertEquals(await planAgentTask(" ".repeat(4_001), tools, async () => "{}"), {
+    ok: false,
+    reason: "invalid_task",
+  });
+  assertEquals(await planAgentTask("task", tools, async () => {
+    throw new Error("provider internals must not leak");
+  }), {
+    ok: false,
+    reason: "planner_unavailable",
+  });
+});

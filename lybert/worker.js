@@ -76,6 +76,37 @@ async function handleTelegram(request, env) {
       result = await callFunction({ action: "start", ...profile, update_id: updateId });
     } else if (text === "/new") {
       result = await callFunction({ action: "new", ...profile, update_id: updateId });
+    } else if (text.startsWith("/agent ")) {
+      const task = text.slice(7).trim();
+      if (!task) {
+        result = { text: "Напиши задачу после команды. Например: /agent найди в моей памяти предпочтения по ответам" };
+      } else {
+        const agentResponse = await callFunction({
+          action: "agent_task",
+          ...profile,
+          update_id: updateId,
+          task: task.slice(0, 4000)
+        });
+        const agent = agentResponse?.agent;
+        const execution = agent?.execution;
+        if (agent?.status === "executed" && execution?.status === "completed") {
+          const memoryStep = execution.steps?.find((step) => step.status === "success");
+          const memories = Array.isArray(memoryStep?.output) ? memoryStep.output : [];
+          const details = memories
+            .map((item) => typeof item?.content === "string" ? "• " + item.content : "")
+            .filter(Boolean)
+            .join("\n");
+          result = {
+            text: details
+              ? execution.summary + "\n\n" + details
+              : "Проверил сохранённую память, но подходящих записей не нашёл."
+          };
+        } else if (agent?.status === "rejected") {
+          result = { text: "Не удалось безопасно составить план для этой задачи. Попробуй сформулировать запрос точнее." };
+        } else {
+          result = { text: "Не получилось выполнить задачу безопасным способом." };
+        }
+      }
     } else {
       result = await callFunction({
         ...profile,
