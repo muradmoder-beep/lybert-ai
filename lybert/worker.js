@@ -31,64 +31,72 @@ async function handleTelegram(request, env) {
   const message = update?.message;
   const chatId = message?.chat?.id;
   const text = message?.text?.trim();
+  const updateId = Number(update?.update_id);
   if (!chatId || !text) return new Response("ok");
+  if (!Number.isSafeInteger(updateId)) return new Response("Invalid Telegram update", { status: 400 });
 
-  if (text === "/start") {
-    await telegram(token, "sendMessage", {
-      chat_id: chatId,
-      text: "Привет! Я LYBERT AI. Напиши мне сообщение — и я отвечу."
-    });
-    return new Response("ok");
-  }
-
-  if (text === "/new") {
-    try {
-      const reset = await fetch(SUPABASE_FUNCTION, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${env.LYBERT_INTERNAL_SECRET || token}` },
-        body: JSON.stringify({ action: "new", chat_id: chatId })
-      });
-      const result = await reset.json();
-      await telegram(token, "sendMessage", {
-        chat_id: chatId,
-        text: reset.ok && result?.text ? result.text : (result?.error || "Не удалось начать новый диалог.")
-      });
-    } catch {
-      await telegram(token, "sendMessage", { chat_id: chatId, text: "Не удалось начать новый диалог. Попробуй позже." });
-    }
-    return new Response("ok");
-  }
-
-  try {
-    const aiResponse = await fetch(SUPABASE_FUNCTION, {
+  const callFunction = async (payload) => {
+    const response = await fetch(SUPABASE_FUNCTION, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${env.LYBERT_INTERNAL_SECRET || token}`
       },
-      body: JSON.stringify({
-        chat_id: chatId,
-        username: message.from?.username || null,
-        first_name: message.from?.first_name || null,
-        last_name: message.from?.last_name || null,
-        message: text.slice(0, 12000)
-      })
+      body: JSON.stringify(payload)
     });
-    const result = await aiResponse.json();
-    const answer = aiResponse.ok && result?.text
-      ? result.text
-      : (result?.error || "Не получилось получить ответ. Попробуй ещё раз.");
-    await telegram(token, "sendMessage", {
-      chat_id: chatId,
-      text: String(answer).slice(0, 4000)
-    });
-  } catch {
-    await telegram(token, "sendMessage", {
-      chat_id: chatId,
-      text: "Сейчас не удалось связаться с LYBERT AI. Попробуй чуть позже."
-    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error || `LYBERT API error: ${response.status}`);
+    return result;
+  };
+
+  const profile = {
+    chat_id: chatId,
+    username: message.from?.username || null,
+    first_name: message.from?.first_name || null,
+    last_name: message.from?.last_name || null
+  };
+
+  const claim = await callFunction({ action: "claim_update", update_id: updateId, chat_id: chatId });
+  if (claim.state === "completed" && typeof claim.response_text === "string") {
+    await telegram(token, "sendMessage", { chat_id: chatId, text: claim.response_text });
+    return new Response("ok");
   }
-  return new Response("ok");
+  if (claim.state === "conflict") {
+    // A mismatched or invalid update must not be retried forever by Telegram.
+    return new Response("ok");
+  }
+  if (claim.state !== "claimed") {
+    // Telegram will retry while another delivery is processing this update.
+    return new Response("Update is already processing", { status: 503 });
+  }
+
+  try {
+    let result;
+    if (text === "/start") {
+      result = await callFunction({ action: "start", ...profile, update_id: updateId });
+    } else if (text === "/new") {
+      result = await callFunction({ action: "new", ...profile, update_id: updateId });
+    } else {
+      result = await callFunction({
+        ...profile,
+        update_id: updateId,
+        message: text.slice(0, 12000)
+      });
+    }
+
+    const answer = String(result?.text || result?.error || "Не получилось получить ответ. Попробуй ещё раз.").slice(0, 4000);
+    // The Edge Function persists the completed result before returning it.
+    // The Worker only sends the already-persisted reply to Telegram.
+    await telegram(token, "sendMessage", { chat_id: chatId, text: answer });
+    return new Response("ok");
+  } catch (error) {
+    try {
+      await callFunction({ action: "release_update", update_id: updateId, chat_id: chatId });
+    } catch {
+      // The two-minute claim lease allows recovery if release itself is unavailable.
+    }
+    return new Response("Webhook processing failed", { status: 500 });
+  }
 }
 
 export default {
