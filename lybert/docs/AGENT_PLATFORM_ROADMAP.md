@@ -72,10 +72,12 @@ LYBERT is evolving from a Telegram chatbot into a personal AI assistant with a t
 - Write-capable tools return `awaiting_approval`; no write handler is executed by this foundation.
 - Added Deno tests for validation, allowlisting, schema enforcement, approval gating, timeouts, failures, and cancellation.
 - Added a GitHub Actions workflow to run the agent safety tests.
-- Added a read-only `memory.search` registry factory that captures a server-authenticated Telegram chat ID; model input accepts only a bounded query and optional limit. The backend is injected, so tests can verify tenant isolation without production credentials.
-- Extended strict tool-schema validation to enforce numeric minimum/maximum bounds.
-- Added tests for rejecting caller-supplied `chat_id`/`user_id`, trusted identity propagation, and bounded/sanitized memory results.
-- This module is not wired into the live Telegram request path and has not been deployed. Existing production behavior remains unchanged.
+- Added a read-only `memory.search` tool backed by a server-only Supabase REST adapter. Every query is filtered by the trusted Telegram `chat_id`; model input cannot provide an identity field.
+- Search text is matched literally in bounded results, preventing user text from changing PostgREST filter syntax. Database errors are reduced to safe messages.
+- Wired an internal memory-search probe into the Edge Function behind `LYBERT_AGENT_ENABLED === "true"`. The flag is off unless explicitly set, and the Cloudflare Worker does not route ordinary Telegram messages to this action.
+- Added tests for rejecting caller-supplied `chat_id`/`user_id`, trusted identity propagation, Supabase query scoping, literal search matching, bounded/sanitized results, and safe database failures.
+- CI now type-checks the Telegram Edge Function as well as running agent tests.
+- The branch has not been deployed and the gated probe has not been run against production user records. Legacy Telegram chat remains unchanged.
 
 ## Immediate next implementation
-Add a minimal read-only registry backed by the authenticated user's own memory and conversation data, then connect it behind a server-side feature flag with legacy chat fallback. Verify data isolation and CI results before considering any production rollout.
+Wait for the expanded CI checks, resolve any Cloudflare preview-build issue, and then perform a controlled server-side verification with the flag still off for ordinary users. Do not enable the agent planner or expose tool execution to Telegram until authorization and isolation checks are complete.
