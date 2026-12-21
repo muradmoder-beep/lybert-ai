@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10121b">
+  <meta name="description" content="LYBERT AI — персональный искусственный интеллект.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <title>LYBERT AI</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0d0f17;--panel:#171a26;--panel2:#202435;--line:#30364a;--text:#f4f5fb;--muted:#9ba3b8;--accent:#9a83ff;--accent2:#6e58d9;--danger:#ff7777}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% -10%,#29234a 0,transparent 42%),var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100dvh}
+    button,input,textarea{font:inherit}button{cursor:pointer}.shell{max-width:980px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+    header{height:68px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12}.brand{display:flex;align-items:center;gap:11px;font-weight:800;letter-spacing:.13em}.logo{width:37px;height:37px;border-radius:12px;background:linear-gradient(145deg,#b7a5ff,#6650d2);display:grid;place-items:center;color:#171324;font-size:19px;box-shadow:0 6px 24px #8d78ff40}.brand small{display:block;color:var(--muted);font-size:9px;letter-spacing:.2em;margin-top:3px}
+    .header-actions{display:flex;gap:8px}.ghost,.primary,.icon-btn{border:1px solid var(--line);border-radius:12px;padding:10px 13px;background:var(--panel);color:var(--text)}.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:0;font-weight:700}.ghost{color:var(--muted)}.layout{display:grid;grid-template-columns:250px 1fr;gap:16px;flex:1;padding:18px 0}
+    aside,.chat-area,.auth-card{background:#151824d9;border:1px solid #ffffff12;border-radius:20px;backdrop-filter:blur(16px)}aside{padding:14px;display:flex;flex-direction:column;min-height:65vh}.new-chat{width:100%;margin-bottom:16px}.side-label{font-size:10px;letter-spacing:.15em;color:var(--muted);padding:10px 8px}.chat-list{display:flex;flex-direction:column;gap:5px}.chat-item{width:100%;text-align:left;background:transparent;border:0;color:#d9dced;padding:11px;border-radius:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-item.active,.chat-item:active{background:var(--panel2)}.user-card{margin-top:auto;border-top:1px solid var(--line);padding:14px 5px 3px;display:flex;align-items:center;gap:9px;min-width:0}.avatar{width:34px;height:34px;border-radius:50%;background:#302b4d;display:grid;place-items:center}.user-email{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;color:#d7d9e7}
+    .chat-area{display:flex;flex-direction:column;min-height:65vh;overflow:hidden}.chat-head{padding:18px 20px;border-bottom:1px solid #ffffff12}.chat-head h1{font-size:18px;margin:0 0 5px}.chat-head p{font-size:12px;color:var(--muted);margin:0}.messages{flex:1;padding:20px;display:flex;flex-direction:column;gap:14px;overflow:auto;min-height:300px}.welcome{margin:auto;text-align:center;max-width:390px}.welcome-mark{font-size:40px;margin-bottom:12px}.welcome h2{font-size:24px;margin:0 0 9px}.welcome p{color:var(--muted);line-height:1.55}.bubble{max-width:86%;padding:12px 14px;border-radius:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.bubble.user{align-self:flex-end;background:#4d4087;border-bottom-right-radius:5px}.bubble.assistant{align-self:flex-start;background:var(--panel2);border-bottom-left-radius:5px}.notice{font-size:12px;color:#c7bddf;background:#8d78ff12;border:1px solid #8d78ff30;padding:12px 14px;border-radius:12px;line-height:1.5}
+    .composer-wrap{padding:14px;border-top:1px solid #ffffff12}.composer{display:flex;gap:9px;align-items:flex-end;background:#0e111a;border:1px solid var(--line);border-radius:16px;padding:9px}.composer textarea{flex:1;resize:none;max-height:140px;min-height:42px;border:0;outline:0;background:transparent;color:var(--text);padding:10px 5px}.send{width:43px;height:43px;border-radius:13px;border:0;background:var(--accent);color:#171324;font-weight:900}.footnote{text-align:center;color:#6f778d;font-size:10px;margin-top:9px}
+    .auth-screen{position:fixed;inset:0;z-index:5;background:#0d0f17f5;display:grid;place-items:center;padding:20px}.auth-card{width:min(420px,100%);padding:26px}.auth-card h1{font-size:25px;margin:0 0 8px}.auth-card p{color:var(--muted);line-height:1.5;font-size:13px}.field{display:block;margin:15px 0}.field span{display:block;color:var(--muted);font-size:12px;margin-bottom:7px}.field input{width:100%;padding:14px;border:1px solid var(--line);border-radius:12px;background:#0e111a;color:var(--text);outline:none}.field input:focus{border-color:var(--accent)}.auth-actions{display:flex;gap:8px}.auth-actions button{flex:1}.status{min-height:20px;color:#c6baff;font-size:12px;margin-top:12px}.hidden{display:none!important}.mobile-back{display:none}
+    @media(max-width:680px){.shell{padding-left:10px;padding-right:10px}header{height:60px}.layout{display:flex;flex-direction:column;padding:10px 0}.layout aside{min-height:auto;order:2;padding:10px}.new-chat{margin:0}.side-label,.chat-list,.user-card{display:none}.chat-area{min-height:calc(100dvh - 90px);order:1}.chat-head{padding:14px}.messages{padding:14px;min-height:220px}.composer-wrap{padding:10px}.bubble{max-width:92%}.brand{font-size:13px}.header-actions .ghost{padding:8px;font-size:12px}}
+  </style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand"><div class="logo">✳</div><div>LYBERT AI<small>YOUR MIND. YOUR FREEDOM.</small></div></div>
+    <div class="header-actions"><button id="installBtn" class="ghost hidden">Установить</button><button id="logoutBtn" class="ghost hidden">Выйти</button></div>
+  </header>
+  <div class="layout">
+    <aside>
+      <button id="newChatBtn" class="primary new-chat">＋ Новый диалог</button>
+      <div class="side-label">ИСТОРИЯ</div><div id="chatList" class="chat-list"></div>
+      <div class="user-card"><div class="avatar">✳</div><div id="userEmail" class="user-email">Профиль</div></div>
+    </aside>
+    <main class="chat-area">
+      <div class="chat-head"><h1 id="chatTitle">Новый диалог</h1><p>Личное пространство LYBERT AI</p></div>
+      <div id="messages" class="messages">
+        <div class="welcome"><div class="welcome-mark">✳</div><h2>Думай свободно.</h2><p>Твоё личное пространство для идей, вопросов и работы. История диалогов сохраняется в твоём аккаунте.</p><div class="notice">Подключение языковой модели ещё впереди. Сейчас готовы регистрация, вход и сохранение переписки.</div></div>
+      </div>
+      <div class="composer-wrap"><form id="messageForm" class="composer"><textarea id="messageInput" rows="1" placeholder="Напиши сообщение..." maxlength="12000" disabled></textarea><button class="send" id="sendBtn" type="submit" disabled>↑</button></form><div class="footnote">LYBERT AI · Ранний доступ</div></div>
+    </main>
+  </div>
+</div>
+<div id="authScreen" class="auth-screen">
+  <form id="authForm" class="auth-card">
+    <div class="brand" style="margin-bottom:22px"><div class="logo">✳</div><div>LYBERT AI<small>YOUR MIND. YOUR FREEDOM.</small></div></div>
+    <h1 id="authTitle">Войти в LYBERT</h1><p id="authDescription">Создай аккаунт или войди, чтобы сохранять свои диалоги.</p>
+    <label class="field"><span>Электронная почта</span><input id="email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+    <label class="field"><span>Пароль</span><input id="password" type="password" autocomplete="current-password" minlength="6" required placeholder="Минимум 6 символов"></label>
+    <div class="auth-actions"><button id="signInBtn" class="primary" type="button">Войти</button><button id="signUpBtn" class="ghost" type="button">Регистрация</button></div>
+    <div id="authStatus" class="status" role="status"></div>
+  </form>
+</div>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const SUPABASE_URL = 'https://hglvrvfffgjnffiwtidv.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_YkRsu_raZhWKHLJNEreqIg_fixDbYA2';
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const $ = id => document.getElementById(id);
+let currentUser = null, currentConversation = null, conversations = [], busy = false;
+const authScreen = $('authScreen');
+function status(message, error=false){$('authStatus').textContent=message;$('authStatus').style.color=error?'#ff9292':'#c6baff'}
+function showAuth(){authScreen.classList.remove('hidden');$('logoutBtn').classList.add('hidden');$('messageInput').disabled=true;$('sendBtn').disabled=true}
+function showApp(){authScreen.classList.add('hidden');$('logoutBtn').classList.remove('hidden');$('messageInput').disabled=false;$('sendBtn').disabled=false;$('userEmail').textContent=currentUser.email||'Аккаунт'}
+function escapeText(value){return String(value??'')}
+function renderMessages(rows){
+  const root=$('messages');root.innerHTML='';
+  if(!rows.length){root.innerHTML='<div class="welcome"><div class="welcome-mark">✳</div><h2>Думай свободно.</h2><p>Напиши первое сообщение. Переписка сохранится в твоём аккаунте.</p><div class="notice">Языковая модель пока не подключена. Сообщения уже можно сохранять.</div></div>';return}
+  for(const row of rows){const el=document.createElement('div');el.className='bubble '+(row.role==='user'?'user':'assistant');el.textContent=escapeText(row.content);root.appendChild(el)}
+  root.scrollTop=root.scrollHeight;
+}
+async function ensureProfile(){
+  const {error}=await supabase.from('profiles').upsert({id:currentUser.id,display_name:(currentUser.email||'LYBERT user').split('@')[0]},{onConflict:'id'});
+  if(error) throw error;
+  const {error:settingsError}=await supabase.from('user_settings').upsert({user_id:currentUser.id,response_style:'balanced',memory_enabled:true},{onConflict:'user_id',ignoreDuplicates:true});
+  if(settingsError) throw settingsError;
+}
+async function loadConversations(){
+  const {data,error}=await supabase.from('conversations').select('id,title,updated_at').eq('user_id',currentUser.id).order('updated_at',{ascending:false}).limit(50);
+  if(error) throw error;conversations=data||[];renderConversationList();
+}
+function renderConversationList(){
+  const root=$('chatList');root.innerHTML='';
+  conversations.forEach(item=>{const b=document.createElement('button');b.className='chat-item'+(item.id===currentConversation?' active':'');b.textContent=item.title||'Новый диалог';b.onclick=()=>openConversation(item.id);root.appendChild(b)});
+}
+async function openConversation(id){
+  currentConversation=id;const item=conversations.find(x=>x.id===id);$('chatTitle').textContent=item?.title||'Новый диалог';renderConversationList();
+  const {data,error}=await supabase.from('messages').select('id,role,content,created_at').eq('conversation_id',id).eq('user_id',currentUser.id).order('created_at',{ascending:true}).limit(300);
+  if(error) throw error;renderMessages(data||[]);
+}
+async function newConversation(){
+  const {data,error}=await supabase.from('conversations').insert({user_id:currentUser.id,title:'Новый диалог'}).select('id,title,updated_at').single();
+  if(error) throw error;conversations.unshift(data);await openConversation(data.id);
+}
+async function sendMessage(event){
+  event.preventDefault();if(busy||!currentUser)return;const content=$('messageInput').value.trim();if(!content)return;
+  busy=true;$('sendBtn').disabled=true;
+  try{
+    if(!currentConversation) await newConversation();
+    const firstMessage=!conversations.find(x=>x.id===currentConversation)?.hasMessages;
+    const {error}=await supabase.from('messages').insert({conversation_id:currentConversation,user_id:currentUser.id,role:'user',content,metadata:{}});
+    if(error) throw error;
+    $('messageInput').value='';
+    const title=content.slice(0,44)+(content.length>44?'…':'');
+    if(firstMessage){await supabase.from('conversations').update({title,updated_at:new Date().toISOString()}).eq('id',currentConversation).eq('user_id',currentUser.id);const c=conversations.find(x=>x.id===currentConversation);if(c)c.title=title;$('chatTitle').textContent=title}
+    const {data,error:loadError}=await supabase.from('messages').select('id,role,content,created_at').eq('conversation_id',currentConversation).eq('user_id',currentUser.id).order('created_at',{ascending:true});
+    if(loadError)throw loadError;renderMessages(data||[]);await loadConversations();
+    const note=document.createElement('div');note.className='notice';note.textContent='Сообщение сохранено. Ответы ИИ появятся после подключения языковой модели.';$('messages').appendChild(note);$('messages').scrollTop=$('messages').scrollHeight;
+  }catch(error){alert('Не удалось сохранить сообщение: '+error.message)}
+  finally{busy=false;$('sendBtn').disabled=false}
+}
+async function activate(session){
+  currentUser=session.user;showApp();
+  try{await ensureProfile();await loadConversations();if(conversations.length)await openConversation(conversations[0].id);else await newConversation()}
+  catch(error){alert('Ошибка загрузки аккаунта: '+error.message)}
+}
+$('signInBtn').onclick=async()=>{status('Входим…');const {data,error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){status(error.message,true);return}status('');await activate(data.session)};
+$('signUpBtn').onclick=async()=>{status('Создаём аккаунт…');const {data,error}=await supabase.auth.signUp({email:$('email').value.trim(),password:$('password').value});if(error){status(error.message,true);return}if(data.session){status('Аккаунт создан.');await activate(data.session)}else{status('Почти готово. Подтверди адрес по ссылке из письма, затем войди.') }};
+$('logoutBtn').onclick=async()=>{await supabase.auth.signOut();currentUser=null;currentConversation=null;conversations=[];showAuth()};
+$('newChatBtn').onclick=async()=>{try{await newConversation()}catch(error){alert(error.message)}};
+$('messageForm').addEventListener('submit',sendMessage);
+$('messageInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('messageForm').requestSubmit()}});
+const {data:{session}}=await supabase.auth.getSession();if(session)await activate(session);else showAuth();
+supabase.auth.onAuthStateChange((_event,session)=>{if(session&&!currentUser){setTimeout(()=>activate(session),0)}});
+let deferredPrompt=null;window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredPrompt=event;$('installBtn').classList.remove('hidden')});
+$('installBtn').onclick=async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$('installBtn').classList.add('hidden')};
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
