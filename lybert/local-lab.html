@@ -36,32 +36,35 @@ button,textarea{font:inherit}button{width:100%;padding:14px;border:0;border-radi
 </div>
 <p class="small">Экспериментальная проверка. Модель небольшая, поэтому качество ответов и скорость будут заметно ниже облачных нейросетей. Не закрывай Safari во время первой загрузки.</p>
 <script type="module">
-import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
 const $=id=>document.getElementById(id);
-env.allowRemoteModels=true;
-env.allowLocalModels=false;
-env.useBrowserCache=true;
-env.backends.onnx.wasm.numThreads=1;
-let generator=null,loading=false,stage='подготовка';
+let generator=null,loading=false,stage='ожидание запуска';
 function setStatus(s,p){$('status').textContent=s;if(Number.isFinite(p))$('fill').style.width=Math.max(0,Math.min(100,p))+'%'}
 $('load').onclick=async()=>{
  if(generator||loading)return;loading=true;$('load').disabled=true;
- stage='загрузка библиотеки Transformers.js';setStatus('Подключаем движок WebAssembly…',2);
+ stage='загрузка библиотеки Transformers.js';setStatus('Подключаем движок…',2);
  try{
+  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');
+  env.allowRemoteModels=true;
+  env.allowLocalModels=false;
+  env.useBrowserCache=true;
+  env.backends.onnx.wasm.numThreads=1;
+  stage='загрузка конфигурации и файлов модели';
   generator=await pipeline('text-generation','onnx-community/SmolLM2-135M-Instruct-ONNX-MHA',{
-   device:'wasm',dtype:'q4',
    progress_callback:x=>{
+    if(x.file)stage='загрузка файла: '+x.file;
     if(x.status==='progress')setStatus('Загрузка '+(x.file||'файла модели')+' · '+Math.round(x.progress||0)+'%',x.progress||0);
     else if(x.status==='initiate')setStatus('Началась загрузка '+(x.file||'компонента')+'…',3);
     else if(x.status==='done')setStatus('Файл готов: '+(x.file||''),100);
     else if(x.status==='ready')setStatus('Компонент готов.',100);
    }
   });
+  stage='модель готова';
   setStatus('Модель загружена и готова к работе. Первый ответ может появляться медленно.',100);
   $('ask').disabled=false;$('load').textContent='Модель загружена';
  }catch(e){
   generator=null;$('load').disabled=false;
-  setStatus('Не удалось запустить модель: '+(e?.message||String(e))+'\nМожно обновить страницу и повторить попытку. Если Safari перезагрузил вкладку, вероятно, не хватило памяти.',0);
+  const detail=[e?.name,e?.message,e?.cause?.message].filter(Boolean).join(' · ');
+  setStatus('Сбой на этапе: '+stage+'\nОшибка: '+(detail||String(e))+'\nОбнови страницу и попробуй ещё раз. Если Safari перезагрузил вкладку, возможно, не хватило памяти.',0);
  }finally{loading=false}
 };
 $('ask').onclick=async()=>{
