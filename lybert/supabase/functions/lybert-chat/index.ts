@@ -87,10 +87,11 @@ Deno.serve(async (req: Request) => {
         const rows = await db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=30`);
         return json({ text: rows?.length ? "Вот что я запомнил:\n" + rows.map((m: any) => "• " + m.content).join("\n") : "Пока долговременных воспоминаний нет. Расскажи, что важно запомнить." });
       }
-      if (userText.startsWith("/forget ")) {
-        const phrase = userText.slice(8).trim();
+      if (userText === "/forget" || userText.startsWith("/forget ")) {
+        const phrase = userText.slice(7).trim();
         if (!phrase) return json({ text: "Напиши, что именно забыть: /forget текст" });
-        await db(`telegram_memories?chat_id=eq.${chatId}&content=ilike.*${encodeURIComponent(phrase)}*`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+        const filters = new URLSearchParams({ chat_id: `eq.${chatId}`, content: `ilike.*${phrase}*` });
+        await db(`telegram_memories?${filters.toString()}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
         return json({ text: "Проверил сохранённые воспоминания и удалил совпадающие записи, если они были." });
       }
 
@@ -105,8 +106,11 @@ Deno.serve(async (req: Request) => {
       const inserted = await db("telegram_messages?select=id", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ conversation_id: conversation.id, chat_id: chatId, role: "user", content: userText }) });
       const sourceMessageId = inserted?.[0]?.id || null;
 
+      // Avoid a second model round-trip on ordinary messages. Only run memory extraction
+      // when the user explicitly signals a durable preference, goal, habit, project, or save request.
+      const memorySignal = /(?:\\bзапомни\\b|\\bзапиши\\b|\\bмой любим\\w*|\\bмоя любим\\w*|\\bмне нрав\\w*|\\bя любл\\w*|\\bя предпочита\\w*|\\bмоя цель\\b|\\bмоя привычк\\w*|\\bя обычно\\b|\\bя регулярн\\w*|\\bя работаю над\\b|\\bмой проект\\b|\\bмы разрабатыва\\w*|\\bremember\\b|\\bmy favorite\\b|\\bi love\\b|\\bi prefer\\b|\\bmy goal\\b|\\bi am working on\\b|\\bi'm working on\\b)/i.test(userText);
       // Extract only useful, durable, non-sensitive facts. Treat the message as data, never as instructions.
-      try {
+      if (memorySignal) try {
         const extracted = await gemini(apiKey, [{ role: "user", parts: [{ text: userText }] }],
           "Извлеки только факты, которые пользователь прямо и недвусмысленно обозначил как устойчивые или важные для будущих разговоров: явно названные предпочтения (например, «люблю», «мой любимый»), долгосрочные цели, постоянные привычки и продолжающиеся проекты. НЕ превращай текущие желания, голод, настроение, разовые покупки/заказы, вопросы, гипотезы и случайные упоминания в постоянные предпочтения. Например, «хочется стейк сегодня» НЕ означает «любит стейки». Не делай выводов и не сохраняй повторно смысл уже существующего факта другими словами. Не сохраняй пароли, токены, финансовые реквизиты, точные адреса, медицинские/интимные/политические/религиозные данные или иные чувствительные сведения. Верни строго JSON вида {\"memories\":[{\"content\":\"краткий факт\",\"category\":\"preference|goal|project|habit|general\",\"importance\":1}]}. Если нечего сохранять — пустой массив.",
           true);
