@@ -1,4 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createSupabaseTelegramMemorySearchTool } from "./agent/memory_tools.ts";
+import type { JsonValue } from "./agent/contracts.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -78,6 +80,27 @@ Deno.serve(async (req: Request) => {
         if (!response.ok) throw new Error(`Database RPC error ${response.status}: ${raw.slice(0, 400)}`);
         return raw ? JSON.parse(raw) : null;
       };
+
+      // Agent tools stay unavailable unless an operator explicitly enables the server-side flag.
+      // This internal probe is not routed from ordinary Telegram messages by the Worker.
+      if (body.action === "agent_memory_search") {
+        if (Deno.env.get("LYBERT_AGENT_ENABLED") !== "true") {
+          return json({ error: "Agent tools are disabled." }, 404);
+        }
+        const tool = createSupabaseTelegramMemorySearchTool(String(chatId), {
+          supabaseUrl,
+          serviceRoleKey: serviceKey,
+        });
+        const input: Record<string, JsonValue> = {
+          query: typeof body.query === "string" ? body.query : "",
+        };
+        if (typeof body.limit === "number") input.limit = body.limit;
+        const memories = await tool.handler(input, {
+          userId: String(chatId),
+          requestId: `memory-probe-${Number.isSafeInteger(Number(body.update_id)) ? Number(body.update_id) : "internal"}`,
+        });
+        return json({ memories });
+      }
 
       if (body.action === "claim_update") {
         const updateId = Number(body.update_id);
