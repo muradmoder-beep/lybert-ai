@@ -1,4 +1,5 @@
-const SETUP_KEY = "lybert-setup-7d91c6a4e8b24f10b5c3a2d9";
+// Setup credential is stored only as a Cloudflare Worker secret.
+
 const SUPABASE_FUNCTION = "https://hglvrvfffgjnffiwtidv.supabase.co/functions/v1/lybert-chat";
 
 async function webhookSecret(token) {
@@ -95,7 +96,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/telegram/setup" && request.method === "GET") {
-      if (url.searchParams.get("key") !== SETUP_KEY) {
+      if (!env.SETUP_KEY || url.searchParams.get("key") !== env.SETUP_KEY) {
         return new Response("Not found", { status: 404 });
       }
       if (!env.TELEGRAM_BOT_TOKEN) {
