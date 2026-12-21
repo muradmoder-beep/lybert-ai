@@ -35,7 +35,7 @@
     <main class="chat-area">
       <div class="chat-head"><h1 id="chatTitle">Новый диалог</h1><p>Личное пространство LYBERT AI</p></div>
       <div id="messages" class="messages">
-        <div class="welcome"><div class="welcome-mark">✳</div><h2>Думай свободно.</h2><p>Твоё личное пространство для идей, вопросов и работы. История диалогов сохраняется в твоём аккаунте.</p><div class="notice">Подключение языковой модели ещё впереди. Сейчас готовы регистрация, вход и сохранение переписки.</div></div>
+        <div class="welcome"><div class="welcome-mark">✳</div><h2>Думай свободно.</h2><p>Твоё личное пространство для идей, вопросов и работы. История диалогов сохраняется в твоём аккаунте.</p><div class="notice">LYBERT AI подключает Gemini. Для ответов нужен бесплатный API-ключ, который хранится только на сервере.</div></div>
       </div>
       <div class="composer-wrap"><form id="messageForm" class="composer"><textarea id="messageInput" rows="1" placeholder="Напиши сообщение..." maxlength="12000" disabled></textarea><button class="send" id="sendBtn" type="submit" disabled>↑</button></form><div class="footnote">LYBERT AI · Ранний доступ</div></div>
     </main>
@@ -65,7 +65,7 @@ function showApp(){authScreen.classList.add('hidden');$('logoutBtn').classList.r
 function escapeText(value){return String(value??'')}
 function renderMessages(rows){
   const root=$('messages');root.innerHTML='';
-  if(!rows.length){root.innerHTML='<div class="welcome"><div class="welcome-mark">✳</div><h2>Думай свободно.</h2><p>Напиши первое сообщение. Переписка сохранится в твоём аккаунте.</p><div class="notice">Языковая модель пока не подключена. Сообщения уже можно сохранять.</div></div>';return}
+  if(!rows.length){root.innerHTML='<div class="welcome"><div class="welcome-mark">✳</div><h2>Думай свободно.</h2><p>Напиши первое сообщение. Переписка сохранится в твоём аккаунте.</p><div class="notice">Напиши сообщение, чтобы начать диалог с LYBERT AI.</div></div>';return}
   for(const row of rows){const el=document.createElement('div');el.className='bubble '+(row.role==='user'?'user':'assistant');el.textContent=escapeText(row.content);root.appendChild(el)}
   root.scrollTop=root.scrollHeight;
 }
@@ -103,11 +103,20 @@ async function sendMessage(event){
     $('messageInput').value='';
     const title=content.slice(0,44)+(content.length>44?'…':'');
     if(firstMessage){await supabase.from('conversations').update({title,updated_at:new Date().toISOString()}).eq('id',currentConversation).eq('user_id',currentUser.id);const c=conversations.find(x=>x.id===currentConversation);if(c)c.title=title;$('chatTitle').textContent=title}
-    const {data,error:loadError}=await supabase.from('messages').select('id,role,content,created_at').eq('conversation_id',currentConversation).eq('user_id',currentUser.id).order('created_at',{ascending:true});
-    if(loadError)throw loadError;renderMessages(data||[]);await loadConversations();
-    const note=document.createElement('div');note.className='notice';note.textContent='Сообщение сохранено. Ответы ИИ появятся после подключения языковой модели.';$('messages').appendChild(note);$('messages').scrollTop=$('messages').scrollHeight;
-  }catch(error){alert('Не удалось сохранить сообщение: '+error.message)}
-  finally{busy=false;$('sendBtn').disabled=false}
+    const {data:history,error:historyError}=await supabase.from('messages').select('role,content').eq('conversation_id',currentConversation).eq('user_id',currentUser.id).order('created_at',{ascending:true}).limit(20);
+    if(historyError)throw historyError;
+    renderMessages(history||[]);
+    const pending=document.createElement('div');pending.className='notice';pending.textContent='LYBERT AI думает…';pending.id='thinkingNotice';$('messages').appendChild(pending);$('messages').scrollTop=$('messages').scrollHeight;
+    const {data:reply,error:aiError}=await supabase.functions.invoke('lybert-chat',{body:{messages:(history||[]).map(row=>({role:row.role==='assistant'?'model':'user',content:row.content}))}});
+    if(aiError)throw aiError;
+    if(!reply?.text)throw new Error('Модель не вернула ответ');
+    const {error:saveError}=await supabase.from('messages').insert({conversation_id:currentConversation,user_id:currentUser.id,role:'assistant',content:reply.text,metadata:{model:reply.model||'gemini-3.5-flash-lite'}});
+    if(saveError)throw saveError;
+    await openConversation(currentConversation);await loadConversations();
+  }catch(error){
+    const thinking=$('thinkingNotice');if(thinking)thinking.remove();
+    const note=document.createElement('div');note.className='notice';note.textContent='Не удалось получить ответ: '+(error.message||'ошибка соединения');$('messages').appendChild(note);$('messages').scrollTop=$('messages').scrollHeight;
+  }finally{busy=false;$('sendBtn').disabled=false}
 }
 async function activate(session){
   currentUser=session.user;showApp();
