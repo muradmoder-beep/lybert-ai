@@ -74,10 +74,13 @@ LYBERT is evolving from a Telegram chatbot into a personal AI assistant with a t
 - Added a GitHub Actions workflow to run the agent safety tests.
 - Added a read-only `memory.search` tool backed by a server-only Supabase REST adapter. Every query is filtered by the trusted Telegram `chat_id`; model input cannot provide an identity field.
 - Search text is matched literally in bounded results, preventing user text from changing PostgREST filter syntax. Database errors are reduced to safe messages.
-- Wired an internal memory-search probe into the Edge Function behind `LYBERT_AGENT_ENABLED === "true"`. The flag is off unless explicitly set, and the Cloudflare Worker does not route ordinary Telegram messages to this action.
-- Added tests for rejecting caller-supplied `chat_id`/`user_id`, trusted identity propagation, Supabase query scoping, literal search matching, bounded/sanitized results, and safe database failures.
-- CI now type-checks the Telegram Edge Function as well as running agent tests.
-- The branch has not been deployed and the gated probe has not been run against production user records. Legacy Telegram chat remains unchanged.
+- Added a model-driven planner that proposes structured plans from the server-owned tool registry; every model response is parsed and validated before execution.
+- Added planner tests for registered-tool selection, unknown-tool rejection, identity-override rejection, malformed JSON, oversized tasks, and provider failures.
+- Connected an internal `agent_task` action behind `LYBERT_AGENT_ENABLED === "true"`. It additionally requires a matching `telegram_updates` row in `processing` state for the same `chat_id` and `update_id`; the Cloudflare Worker does not route ordinary messages to this action.
+- Supabase isolation was tested with synthetic rows inside rolled-back transactions: the owning chat could select its fixture, a different chat could not, and both `anon` and `authenticated` roles saw zero rows under RLS. The fixtures were rolled back and no user memory contents were read.
+- Supabase security, performance, and health issue checks returned no findings.
+- CI type-checks the Telegram Edge Function and runs all agent tests. The latest endpoint-hardening commit is awaiting its own CI result.
+- The branch has not been deployed. `LYBERT_AGENT_ENABLED` remains off in production; the existing Telegram chat path is unchanged.
 
 ## Immediate next implementation
-Wait for the expanded CI checks, resolve any Cloudflare preview-build issue, and then perform a controlled server-side verification with the flag still off for ordinary users. Do not enable the agent planner or expose tool execution to Telegram until authorization and isolation checks are complete.
+Confirm CI for the latest endpoint-hardening commit, inspect/fix the Cloudflare preview build, and only then consider a controlled staging invocation. Do not enable the agent planner for ordinary Telegram messages or deploy it to production yet.
