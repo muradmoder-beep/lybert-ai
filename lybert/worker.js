@@ -61,6 +61,10 @@ async function handleTelegram(request, env) {
     await telegram(token, "sendMessage", { chat_id: chatId, text: claim.response_text });
     return new Response("ok");
   }
+  if (claim.state === "conflict") {
+    // A mismatched or invalid update must not be retried forever by Telegram.
+    return new Response("ok");
+  }
   if (claim.state !== "claimed") {
     // Telegram will retry while another delivery is processing this update.
     return new Response("Update is already processing", { status: 503 });
