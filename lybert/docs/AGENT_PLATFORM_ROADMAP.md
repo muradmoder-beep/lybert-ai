@@ -72,6 +72,9 @@ LYBERT is evolving from a Telegram chatbot into a personal AI assistant with a t
 - Write-capable tools return `awaiting_approval`; no write handler is executed by this foundation.
 - Added Deno tests for validation, allowlisting, schema enforcement, approval gating, timeouts, failures, and cancellation.
 - Added a GitHub Actions workflow to run the agent safety tests.
+- Added a read-only `memory.search` registry factory that captures a server-authenticated Telegram chat ID; model input accepts only a bounded query and optional limit. The backend is injected, so tests can verify tenant isolation without production credentials.
+- Extended strict tool-schema validation to enforce numeric minimum/maximum bounds.
+- Added tests for rejecting caller-supplied `chat_id`/`user_id`, trusted identity propagation, and bounded/sanitized memory results.
 - This module is not wired into the live Telegram request path and has not been deployed. Existing production behavior remains unchanged.
 
 ## Immediate next implementation
