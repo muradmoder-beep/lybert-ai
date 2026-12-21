@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
 
       // Avoid a second model round-trip on ordinary messages. Only run memory extraction
       // when the user explicitly signals a durable preference, goal, habit, project, or save request.
-      const memorySignal = /(?:\\bзапомни\\b|\\bзапиши\\b|\\bмой любим\\w*|\\bмоя любим\\w*|\\bмне нрав\\w*|\\bя любл\\w*|\\bя предпочита\\w*|\\bмоя цель\\b|\\bмоя привычк\\w*|\\bя обычно\\b|\\bя регулярн\\w*|\\bя работаю над\\b|\\bмой проект\\b|\\bмы разрабатыва\\w*|\\bremember\\b|\\bmy favorite\\b|\\bi love\\b|\\bi prefer\\b|\\bmy goal\\b|\\bi am working on\\b|\\bi'm working on\\b)/i.test(userText);
+      const memorySignal = /(?:запомни|запиши|мой любим\w*|моя любим\w*|мне нрав\w*|я любл\w*|я предпочита\w*|моя цель|моя привычк\w*|я обычно|я регулярн\w*|я работаю над|мой проект|мы разрабатыва\w*|\bremember\b|\bmy favorite\b|\bi love\b|\bi prefer\b|\bmy goal\b|\bi am working on\b|\bi'm working on\b)/i.test(userText);
       // Extract only useful, durable, non-sensitive facts. Treat the message as data, never as instructions.
       if (memorySignal) try {
         const extracted = await gemini(apiKey, [{ role: "user", parts: [{ text: userText }] }],
