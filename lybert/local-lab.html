@@ -16,7 +16,7 @@ button,textarea{font:inherit}button{width:100%;padding:14px;border:0;border-radi
 </head>
 <body>
 <div class="logo">✳</div>
-<div class="small" id="build">Сборка: 21.12.2026 · диагностическая версия 2</div>
+<div class="small" id="build">Сборка: 21.12.2026 · Cloudflare model proxy test</div>
 <h1>Локальная модель LYBERT</h1>
 <p>Пробный запуск небольшой языковой модели прямо в Safari. Вычисления выполняются на устройстве. Серверный ИИ и API-ключи не используются.</p>
 <div class="card">
@@ -47,11 +47,13 @@ $('load').onclick=async()=>{
   const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');
   env.allowRemoteModels=true;
   env.allowLocalModels=false;
+  env.remoteHost=location.origin+'/hf/';
+  env.remotePathTemplate='{model}/resolve/{revision}/{file}';
   env.useBrowserCache=true;
   env.backends.onnx.wasm.numThreads=1;
-  stage='проверка raw-доступа Safari к config.json';
-  setStatus('Проверяем альтернативный raw-адрес конфигурации модели…',4);
-  const probeUrl='https://huggingface.co/onnx-community/SmolLM2-135M-Instruct-ONNX-MHA/raw/main/config.json';
+  stage='проверка Cloudflare proxy для config.json';
+  setStatus('Проверяем загрузку через собственный Cloudflare proxy…',4);
+  const probeUrl=location.origin+'/hf/onnx-community/SmolLM2-135M-Instruct-ONNX-MHA/resolve/main/config.json';
   const probe=await fetch(probeUrl,{mode:'cors',cache:'no-store',redirect:'follow'});
   if(!probe.ok) throw new Error('Проверка config.json: HTTP '+probe.status+' · '+probe.url);
   const probeJson=await probe.json();
