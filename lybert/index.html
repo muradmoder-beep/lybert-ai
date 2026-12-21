@@ -161,7 +161,7 @@ async function activate(session){
 function authErrorMessage(error){
   const code=error?.code||'';
   const message=error?.message||'';
-  if(code==='anonymous_provider_disabled')return 'Не удалось отправить адрес почты. Введи email полностью и попробуй ещё раз.';
+  if(code==='anonymous_provider_disabled')return 'Supabase отклонил регистрацию (anonymous_provider_disabled). Это ошибка настройки или типа запроса Auth, а не обычная ошибка пароля.';
   if(code==='email_not_confirmed')return 'Подтверди адрес по ссылке из письма, затем войди.';
   if(code==='email_exists'||/already registered/i.test(message))return 'Этот адрес уже зарегистрирован. Нажми «Войти».';
   if(code==='over_email_send_rate_limit'||code==='over_request_rate_limit')return 'Слишком много попыток. Подожди немного и попробуй снова.';
