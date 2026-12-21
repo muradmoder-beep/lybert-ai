@@ -66,8 +66,12 @@ function matchesSchema(value: unknown, schema: unknown): boolean {
     if (typeof schema.maxLength === "number" && value.length > schema.maxLength) return false;
   } else if (type === "number") {
     if (typeof value !== "number" || !Number.isFinite(value)) return false;
+    if (typeof schema.minimum === "number" && value < schema.minimum) return false;
+    if (typeof schema.maximum === "number" && value > schema.maximum) return false;
   } else if (type === "integer") {
     if (typeof value !== "number" || !Number.isSafeInteger(value)) return false;
+    if (typeof schema.minimum === "number" && value < schema.minimum) return false;
+    if (typeof schema.maximum === "number" && value > schema.maximum) return false;
   } else if (type === "boolean") {
     if (typeof value !== "boolean") return false;
   } else if (type === "array") {
