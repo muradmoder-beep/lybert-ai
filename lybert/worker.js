@@ -69,26 +69,20 @@ async function handleTelegram(request, env) {
   try {
     let result;
     if (text === "/start") {
-      result = await callFunction({ action: "start", ...profile });
+      result = await callFunction({ action: "start", ...profile, update_id: updateId });
     } else if (text === "/new") {
-      result = await callFunction({ action: "new", ...profile });
+      result = await callFunction({ action: "new", ...profile, update_id: updateId });
     } else {
       result = await callFunction({
         ...profile,
+        update_id: updateId,
         message: text.slice(0, 12000)
       });
     }
 
     const answer = String(result?.text || result?.error || "Не получилось получить ответ. Попробуй ещё раз.").slice(0, 4000);
-    const completion = await callFunction({
-      action: "complete_update",
-      update_id: updateId,
-      response_text: answer
-    });
-    if (completion.ok !== true) throw new Error("Could not persist Telegram update response");
-
-    // Persist before sending: if Telegram is temporarily unavailable, the next webhook
-    // delivery reuses the saved answer instead of invoking the model or command again.
+    // The Edge Function persists the completed result before returning it.
+    // The Worker only sends the already-persisted reply to Telegram.
     await telegram(token, "sendMessage", { chat_id: chatId, text: answer });
     return new Response("ok");
   } catch (error) {
