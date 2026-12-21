@@ -60,3 +60,34 @@ Deno.test("requires explicit approval for write tools only", () => {
   assertEquals(requiresApproval(tools[1]), false);
   assertEquals(requiresApproval(tools[2]), true);
 });
+
+Deno.test("enforces each registered tool input schema", () => {
+  const strictTools: AgentToolDefinition[] = [{
+    name: "memory.search",
+    description: "Search own memories",
+    risk: "read",
+    inputSchema: {
+      type: "object",
+      properties: { query: { type: "string", minLength: 1, maxLength: 80 } },
+      required: ["query"],
+      additionalProperties: false,
+    },
+    timeoutMs: 3000,
+    maxOutputChars: 2000,
+  }];
+  const missing = validateAgentPlan({
+    ...validPlan,
+    steps: [{ ...validPlan.steps[0], input: {} }],
+  }, strictTools);
+  assertEquals(missing, { ok: false, reason: "invalid_tool_input" });
+  const extra = validateAgentPlan({
+    ...validPlan,
+    steps: [{ ...validPlan.steps[0], input: { query: "coffee", admin: true } }],
+  }, strictTools);
+  assertEquals(extra, { ok: false, reason: "invalid_tool_input" });
+  const valid = validateAgentPlan({
+    ...validPlan,
+    steps: [{ ...validPlan.steps[0], input: { query: "coffee" } }],
+  }, strictTools);
+  assertEquals(valid.ok, true);
+});
