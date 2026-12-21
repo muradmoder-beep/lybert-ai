@@ -198,6 +198,7 @@ Deno.serve(async (req: Request) => {
       return json({ text: answer, model: "gemini-3.5-flash-lite" });
     }
 
+    if (!apiKey) return json({ error: "ИИ пока не подключён. Добавьте GEMINI_API_KEY в Secrets функции Supabase." }, 503);
     if (!body || !Array.isArray(body.messages) || body.messages.length === 0) return json({ error: "Передайте историю сообщений." }, 400);
     const messages = body.messages.slice(-20).map((item: any) => ({ role: item?.role === "model" ? "model" : "user", parts: [{ text: String(item?.content ?? "").slice(0, 12000) }] })).filter((item: any) => item.parts[0].text.trim());
     if (!messages.length || messages[messages.length - 1].role !== "user") return json({ error: "Последнее сообщение должно быть от пользователя." }, 400);
