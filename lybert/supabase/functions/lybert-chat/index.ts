@@ -51,7 +51,6 @@ Deno.serve(async (req: Request) => {
   }
 
   const apiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!apiKey) return json({ error: "ИИ пока не подключён. Добавьте GEMINI_API_KEY в Secrets функции Supabase." }, 503);
 
   try {
     const body = await req.json();
@@ -69,6 +68,43 @@ Deno.serve(async (req: Request) => {
         return raw ? JSON.parse(raw) : null;
       };
 
+      const rpc = async (name: string, params: Record<string, unknown>) => {
+        const response = await fetch(`${supabaseUrl}/rest/v1/rpc/${name}`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(params)
+        });
+        const raw = await response.text();
+        if (!response.ok) throw new Error(`Database RPC error ${response.status}: ${raw.slice(0, 400)}`);
+        return raw ? JSON.parse(raw) : null;
+      };
+
+      if (body.action === "claim_update") {
+        const updateId = Number(body.update_id);
+        if (!Number.isSafeInteger(updateId)) return json({ error: "Некорректный update_id." }, 400);
+        const rows = await rpc("claim_telegram_update", { p_update_id: updateId, p_chat_id: chatId });
+        const claim = Array.isArray(rows) ? rows[0] : rows;
+        return json({ state: claim?.state || "processing", response_text: claim?.response_text || null });
+      }
+      if (body.action === "complete_update") {
+        const updateId = Number(body.update_id);
+        if (!Number.isSafeInteger(updateId)) return json({ error: "Некорректный update_id." }, 400);
+        const completed = await rpc("complete_telegram_update", {
+          p_update_id: updateId,
+          p_response_text: String(body.response_text || "").slice(0, 4000)
+        });
+        return json({ ok: completed === true });
+      }
+      if (body.action === "release_update") {
+        const updateId = Number(body.update_id);
+        if (!Number.isSafeInteger(updateId)) return json({ error: "Некорректный update_id." }, 400);
+        const released = await rpc("release_telegram_update", { p_update_id: updateId });
+        return json({ ok: released === true });
+      }
+      if (body.action === "start") {
+        return json({ text: "Привет! Я LYBERT AI. Напиши мне сообщение — и я отвечу." });
+      }
+
       const updateProfile = () => db("telegram_profiles?on_conflict=chat_id", {
         method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
         body: JSON.stringify({ chat_id: chatId, username: body.username || null, first_name: body.first_name || null, last_name: body.last_name || null, updated_at: new Date().toISOString() })
@@ -80,6 +116,8 @@ Deno.serve(async (req: Request) => {
         await db("telegram_conversations", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ chat_id: chatId, title: "Новый диалог", is_active: true }) });
         return json({ text: "Начали новый диалог. Я сохраню важные факты о тебе и смогу учитывать их в следующих беседах." });
       }
+
+      if (!apiKey) return json({ error: "ИИ пока не подключён. Добавьте GEMINI_API_KEY в Secrets функции Supabase." }, 503);
 
       const userText = String(body?.message || "").trim().slice(0, 12000);
       if (!userText) return json({ error: "Сообщение пустое." }, 400);
