@@ -250,12 +250,17 @@ Deno.serve(async (req: Request) => {
           method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(assistantMessage)
         });
       }
+      let finalAnswer = answer;
+      if (updateId !== null) {
+        const persistedReplies = await db(`telegram_messages?reply_to_update_id=eq.${updateId}&chat_id=eq.${chatId}&select=content&limit=1`);
+        finalAnswer = String(persistedReplies?.[0]?.content || answer);
+      }
       await db(`telegram_conversations?id=eq.${conversation.id}`, {
         method: "PATCH", headers: { Prefer: "return=minimal" },
         body: JSON.stringify({ updated_at: new Date().toISOString() })
       });
-      await finalizeUpdate(answer);
-      return json({ text: answer, model: "gemini-3.5-flash-lite" });
+      await finalizeUpdate(finalAnswer);
+      return json({ text: finalAnswer, model: "gemini-3.5-flash-lite" });
     }
 
     if (!apiKey) return json({ error: "ИИ пока не подключён. Добавьте GEMINI_API_KEY в Secrets функции Supabase." }, 503);
