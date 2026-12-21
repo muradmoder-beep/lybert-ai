@@ -1,0 +1,12 @@
+{
+  "name": "LYBERT AI",
+  "short_name": "LYBERT",
+  "description": "Your Mind. Your Freedom.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d0f17",
+  "theme_color": "#10121b"
+}
