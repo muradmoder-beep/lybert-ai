@@ -35,7 +35,7 @@
     <main class="chat-area">
       <div class="chat-head"><h1 id="chatTitle">Новый диалог</h1><p>Личное пространство LYBERT AI</p></div>
       <div id="messages" class="messages">
-        <div class="welcome"><div class="welcome-mark">✳</div><h2>Думай свободно.</h2><p>Твоё личное пространство для идей, вопросов и работы. История диалогов сохраняется в твоём аккаунте.</p><div class="notice">LYBERT AI подключает Gemini. Для ответов нужен бесплатный API-ключ, который хранится только на сервере.</div></div>
+        <div class="welcome"><div class="welcome-mark">✳</div><h2>Думай свободно.</h2><p>Твоё личное пространство для идей, вопросов и работы. История диалогов сохраняется в твоём аккаунте.</p><div class="notice">Твои диалоги сохраняются в аккаунте. Ответы ИИ станут доступны после настройки серверного подключения модели.</div></div>
       </div>
       <div class="composer-wrap"><form id="messageForm" class="composer"><textarea id="messageInput" rows="1" placeholder="Напиши сообщение..." maxlength="12000" disabled></textarea><button class="send" id="sendBtn" type="submit" disabled>↑</button></form><div class="footnote">LYBERT AI · Ранний доступ</div></div>
     </main>
@@ -123,8 +123,48 @@ async function activate(session){
   try{await ensureProfile();await loadConversations();if(conversations.length)await openConversation(conversations[0].id);else await newConversation()}
   catch(error){alert('Ошибка загрузки аккаунта: '+error.message)}
 }
-$('signInBtn').onclick=async()=>{status('Входим…');const {data,error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){status(error.message,true);return}status('');await activate(data.session)};
-$('signUpBtn').onclick=async()=>{status('Создаём аккаунт…');const {data,error}=await supabase.auth.signUp({email:$('email').value.trim(),password:$('password').value});if(error){status(error.message,true);return}if(data.session){status('Аккаунт создан.');await activate(data.session)}else{status('Почти готово. Подтверди адрес по ссылке из письма, затем войди.') }};
+function authErrorMessage(error){
+  const code=error?.code||'';
+  const message=error?.message||'';
+  if(code==='anonymous_provider_disabled')return 'Не удалось отправить адрес почты. Введи email полностью и попробуй ещё раз.';
+  if(code==='email_not_confirmed')return 'Подтверди адрес по ссылке из письма, затем войди.';
+  if(code==='email_exists'||/already registered/i.test(message))return 'Этот адрес уже зарегистрирован. Нажми «Войти».';
+  if(code==='over_email_send_rate_limit'||code==='over_request_rate_limit')return 'Слишком много попыток. Подожди немного и попробуй снова.';
+  if(code==='weak_password'||/password should be at least/i.test(message))return 'Пароль должен содержать минимум 6 символов.';
+  return message||'Не удалось выполнить запрос. Проверь подключение и повтори попытку.';
+}
+function authCredentials(){
+  const email=$('email').value.trim().toLowerCase();
+  const password=$('password').value;
+  if(!email){status('Введи адрес электронной почты.',true);$('email').focus();return null}
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){status('Проверь формат электронной почты.',true);$('email').focus();return null}
+  if(password.length<6){status('Пароль должен содержать минимум 6 символов.',true);$('password').focus();return null}
+  return {email,password};
+}
+async function runAuth(mode){
+  const credentials=authCredentials();if(!credentials)return;
+  const signIn=$('signInBtn'),signUp=$('signUpBtn');
+  signIn.disabled=true;signUp.disabled=true;
+  status(mode==='signup'?'Создаём аккаунт…':'Входим…');
+  try{
+    const result=mode==='signup'
+      ?await supabase.auth.signUp(credentials)
+      :await supabase.auth.signInWithPassword(credentials);
+    if(result.error){status(authErrorMessage(result.error),true);return}
+    if(mode==='signup'&&!result.data.session){
+      status('Аккаунт создан. Открой письмо от LYBERT AI и подтверди адрес, затем войди.');
+      return;
+    }
+    status('Подключаем аккаунт…');
+    await activate(result.data.session);
+  }catch(error){
+    status(authErrorMessage(error),true);
+  }finally{
+    signIn.disabled=false;signUp.disabled=false;
+  }
+}
+$('signInBtn').onclick=()=>runAuth('signin');
+$('signUpBtn').onclick=()=>runAuth('signup');
 $('logoutBtn').onclick=async()=>{await supabase.auth.signOut();currentUser=null;currentConversation=null;conversations=[];showAuth()};
 $('newChatBtn').onclick=async()=>{try{await newConversation()}catch(error){alert(error.message)}};
 $('messageForm').addEventListener('submit',sendMessage);
