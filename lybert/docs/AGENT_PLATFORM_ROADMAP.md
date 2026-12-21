@@ -76,11 +76,11 @@ LYBERT is evolving from a Telegram chatbot into a personal AI assistant with a t
 - Search text is matched literally in bounded results, preventing user text from changing PostgREST filter syntax. Database errors are reduced to safe messages.
 - Added a model-driven planner that proposes structured plans from the server-owned tool registry; every model response is parsed and validated before execution.
 - Added planner tests for registered-tool selection, unknown-tool rejection, identity-override rejection, malformed JSON, oversized tasks, and provider failures.
-- Connected an internal `agent_task` action behind `LYBERT_AGENT_ENABLED === "true"`. It additionally requires a matching `telegram_updates` row in `processing` state for the same `chat_id` and `update_id`; the Cloudflare Worker does not route ordinary messages to this action.
+- Connected an internal `agent_task` action used only by the explicit `/agent` Telegram command. It requires the authenticated Worker request and a matching `telegram_updates` row in `processing` state for the same `chat_id` and `update_id`; ordinary messages never enter the agent path.
 - Supabase isolation was tested with synthetic rows inside rolled-back transactions: the owning chat could select its fixture, a different chat could not, and both `anon` and `authenticated` roles saw zero rows under RLS. The fixtures were rolled back and no user memory contents were read.
 - Supabase security, performance, and health issue checks returned no findings.
-- CI type-checks the Telegram Edge Function and runs all agent tests. The latest endpoint-hardening commit is awaiting its own CI result.
-- The branch has not been deployed. `LYBERT_AGENT_ENABLED` remains off in production; the existing Telegram chat path is unchanged.
+- CI type-checks the Telegram Edge Function, checks Cloudflare Worker syntax, and runs all agent tests. Latest CI run passed.
+- Cloudflare Preview deployment completed successfully. Production rollout remains pending the controlled merge and Supabase Edge Function deployment.
 
 ## Immediate next implementation
-Confirm CI for the latest endpoint-hardening commit, inspect/fix the Cloudflare preview build, and only then consider a controlled staging invocation. Do not enable the agent planner for ordinary Telegram messages or deploy it to production yet.
+Deploy the read-only agent behind the explicit `/agent` command, then test it in Telegram. Do not route ordinary Telegram messages through the agent.
