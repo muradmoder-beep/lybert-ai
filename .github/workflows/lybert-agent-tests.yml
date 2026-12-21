@@ -5,6 +5,7 @@ on:
     paths:
       - "lybert/supabase/functions/lybert-chat/agent/**"
       - "lybert/supabase/functions/lybert-chat/index.ts"
+      - "lybert/worker.js"
       - ".github/workflows/lybert-agent-tests.yml"
   push:
     branches:
@@ -29,5 +30,7 @@ jobs:
           deno-version: v2.x
       - name: Type-check Telegram Edge Function
         run: deno check lybert/supabase/functions/lybert-chat/index.ts
+      - name: Check Cloudflare Worker syntax
+        run: node --check lybert/worker.js
       - name: Run agent safety tests
         run: deno test lybert/supabase/functions/lybert-chat/agent
