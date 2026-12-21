@@ -93,30 +93,65 @@ async function newConversation(){
   if(error) throw error;conversations.unshift(data);await openConversation(data.id);
 }
 async function sendMessage(event){
-  event.preventDefault();if(busy||!currentUser)return;const content=$('messageInput').value.trim();if(!content)return;
-  busy=true;$('sendBtn').disabled=true;
+  event.preventDefault();
+  if(busy||!currentUser)return;
+  const content=$('messageInput').value.trim();
+  if(!content)return;
+  busy=true;
+  $('sendBtn').disabled=true;
   try{
-    if(!currentConversation) await newConversation();
-    const firstMessage=!conversations.find(x=>x.id===currentConversation)?.hasMessages;
-    const {error}=await supabase.from('messages').insert({conversation_id:currentConversation,user_id:currentUser.id,role:'user',content,metadata:{}});
-    if(error) throw error;
+    if(!currentConversation)await newConversation();
+    const conversation=conversations.find(x=>x.id===currentConversation);
+    const firstMessage=!conversation||conversation.title==='Новый диалог';
+    const {error:insertError}=await supabase.from('messages').insert({
+      conversation_id:currentConversation,user_id:currentUser.id,role:'user',content,metadata:{}
+    });
+    if(insertError)throw insertError;
     $('messageInput').value='';
+    const updatePayload={updated_at:new Date().toISOString()};
     const title=content.slice(0,44)+(content.length>44?'…':'');
-    if(firstMessage){await supabase.from('conversations').update({title,updated_at:new Date().toISOString()}).eq('id',currentConversation).eq('user_id',currentUser.id);const c=conversations.find(x=>x.id===currentConversation);if(c)c.title=title;$('chatTitle').textContent=title}
-    const {data:history,error:historyError}=await supabase.from('messages').select('role,content').eq('conversation_id',currentConversation).eq('user_id',currentUser.id).order('created_at',{ascending:true}).limit(20);
+    if(firstMessage)updatePayload.title=title;
+    const {error:updateError}=await supabase.from('conversations').update(updatePayload)
+      .eq('id',currentConversation).eq('user_id',currentUser.id);
+    if(updateError)throw updateError;
+    if(firstMessage){
+      if(conversation)conversation.title=title;
+      $('chatTitle').textContent=title;
+    }
+    const {data:history,error:historyError}=await supabase.from('messages')
+      .select('role,content').eq('conversation_id',currentConversation)
+      .eq('user_id',currentUser.id).order('created_at',{ascending:true}).limit(20);
     if(historyError)throw historyError;
     renderMessages(history||[]);
-    const pending=document.createElement('div');pending.className='notice';pending.textContent='LYBERT AI думает…';pending.id='thinkingNotice';$('messages').appendChild(pending);$('messages').scrollTop=$('messages').scrollHeight;
-    const {data:reply,error:aiError}=await supabase.functions.invoke('lybert-chat',{body:{messages:(history||[]).map(row=>({role:row.role==='assistant'?'model':'user',content:row.content}))}});
-    if(aiError)throw aiError;
-    if(!reply?.text)throw new Error('Модель не вернула ответ');
-    const {error:saveError}=await supabase.from('messages').insert({conversation_id:currentConversation,user_id:currentUser.id,role:'assistant',content:reply.text,metadata:{model:reply.model||'gemini-3.5-flash-lite'}});
+    const pending=document.createElement('div');
+    pending.className='notice';pending.textContent='LYBERT AI думает…';pending.id='thinkingNotice';
+    $('messages').appendChild(pending);$('messages').scrollTop=$('messages').scrollHeight;
+    const {data:reply,error:aiError}=await supabase.functions.invoke('lybert-chat',{
+      body:{messages:(history||[]).map(row=>({
+        role:row.role==='assistant'?'model':'user',content:row.content
+      }))}
+    });
+    if(aiError){
+      let detail=aiError.message||'Ошибка подключения к ИИ.';
+      try{const body=await aiError.context?.json?.();if(body?.error)detail=body.error}catch{}
+      throw new Error(detail);
+    }
+    if(!reply?.text)throw new Error(reply?.error||'Модель не вернула ответ.');
+    const {error:saveError}=await supabase.from('messages').insert({
+      conversation_id:currentConversation,user_id:currentUser.id,
+      role:'assistant',content:reply.text,metadata:{model:reply.model||'gemini-3.5-flash-lite'}
+    });
     if(saveError)throw saveError;
-    await openConversation(currentConversation);await loadConversations();
+    await openConversation(currentConversation);
+    await loadConversations();
   }catch(error){
     const thinking=$('thinkingNotice');if(thinking)thinking.remove();
-    const note=document.createElement('div');note.className='notice';note.textContent='Не удалось получить ответ: '+(error.message||'ошибка соединения');$('messages').appendChild(note);$('messages').scrollTop=$('messages').scrollHeight;
-  }finally{busy=false;$('sendBtn').disabled=false}
+    const note=document.createElement('div');note.className='notice';
+    note.textContent='Не удалось завершить запрос: '+(error?.message||'ошибка соединения');
+    $('messages').appendChild(note);$('messages').scrollTop=$('messages').scrollHeight;
+  }finally{
+    busy=false;$('sendBtn').disabled=false;
+  }
 }
 async function activate(session){
   currentUser=session.user;showApp();
