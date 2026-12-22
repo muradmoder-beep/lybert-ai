@@ -214,6 +214,28 @@ Deno.test("web.fetch blocks redirects to local hosts", async () => {
 });
 
 
+Deno.test("filters unrelated Bing results for an AI-model search", async () => {
+  const { isRelevantSearchResult } = await import("./web_search.ts");
+  const query = "найди актуальные бесплатные ИИ-модели для Telegram-бота и проверь ограничения";
+  assertEquals(isRelevantSearchResult(query, {
+    title: "Hagia Sophia Quiz: 15 Questions",
+    snippet: "Questions about the history of the cathedral.",
+    url: "https://example.com/hagia-sophia-quiz",
+  }), false);
+  assertEquals(isRelevantSearchResult(query, {
+    title: "Free AI models for Telegram bots",
+    snippet: "Compare free tiers, API quotas and rate limits for language models.",
+    url: "https://example.com/free-ai-models",
+  }), true);
+});
+
+Deno.test("unwraps Bing redirect URLs to the actual destination", () => {
+  const destination = "https://example.com/free-ai-models";
+  const wrapped = "a1" + btoa(destination).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  const url = "https://www.bing.com/ck/a?u=" + wrapped;
+  assertEquals(parseBingResults(`<li class="b_algo"><h2><a href="${url}">Free AI models</a></h2><p>Free API models and usage limits.</p></li>`)[0].url, destination);
+});
+
 Deno.test("parses Bing result cards as a fallback search provider", () => {
   const html = `
     <ol id="b_results">
