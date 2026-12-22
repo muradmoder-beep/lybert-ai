@@ -11,7 +11,7 @@ function decodeHtml(value: string): string {
 }
 
 function cleanText(value: string): string {
-  return decodeHtml(value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).trim();
+  return decodeHtml(value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).replace(/\s+([.,!?;:])/g, "$1").trim();
 }
 
 function resolveResultUrl(href: string): string | null {
