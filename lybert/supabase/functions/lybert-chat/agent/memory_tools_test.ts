@@ -142,4 +142,9 @@ Deno.test("Supabase memory backend finds Russian paraphrases and ranks closer ma
   assertEquals(rows.map((row) => row.content), [
     "Предпочитает короткие и понятные ответы",
   ]);
+
+  const semanticRows = await backend("trusted-chat-777", "как мне удобнее получать ответы", 5);
+  assertEquals(semanticRows.map((row) => row.content), [
+    "Предпочитает короткие и понятные ответы",
+  ]);
 });
