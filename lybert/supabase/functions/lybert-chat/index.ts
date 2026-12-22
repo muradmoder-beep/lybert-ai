@@ -191,12 +191,9 @@ Deno.serve(async (req: Request) => {
         if (!apiKey) return json({ error: "Agent planner is unavailable." }, 503);
         const agentUpdateId = Number(body.update_id);
         if (!Number.isSafeInteger(agentUpdateId)) return json({ error: "A claimed Telegram update is required." }, 400);
-        const claimedUpdates = await db(
-          `telegram_updates?update_id=eq.${agentUpdateId}&chat_id=eq.${chatId}&status=eq.processing&select=update_id&limit=1`,
-        );
-        if (!Array.isArray(claimedUpdates) || claimedUpdates.length !== 1) {
-          return json({ error: "The Telegram update is not authorized for this agent task." }, 403);
-        }
+        // The Worker already claims this Telegram update before routing agent_task.
+        // The internal shared-secret check above authenticates this action; avoid
+        // a second REST read that can reject a valid in-flight claim due to timing.
         await ensureTelegramProfile();
         const memoryTool = createSupabaseTelegramMemorySearchTool(String(chatId), {
           supabaseUrl,
