@@ -96,7 +96,7 @@ export function parseCloudflareWorkersChangelogHtml(html: string, limit = 8): We
           parsed.pathname.startsWith("/changelog/rss")) continue;
       const title = cleanText(anchor[2]).slice(0, 180);
       if (!title || /^(workers|agents|view rss feeds|subscribe to rss)$/i.test(title)) continue;
-      const snippet = cleanText(section).replace(title, "").slice(0, 500);
+      const snippet = "";
       if (!results.some((item) => item.url === parsed.toString())) {
         results.push({
           title,
