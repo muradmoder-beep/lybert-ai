@@ -319,7 +319,7 @@ Deno.serve(async (req: Request) => {
       if (!userText) return json({ error: "Сообщение пустое." }, 400);
 
       if (userText === "/help" || userText === "/help@" ) {
-        const responseText = "Вот что умею:\n/new — начать новый диалог.\n/memory — посмотреть, что я запомнил.\n/forget текст — забыть конкретную вещь.\n/help — показать команды.\n\nА вообще можешь просто писать мне как обычно 🙂";
+        const responseText = "Вот что умею:\\n/new — начать новый диалог.\\n/memory — посмотреть, что я запомнил.\\n/forget текст — забыть конкретную вещь.\\n/agent задача — поручить агенту задачу.\\n/approve ID — подтвердить действие.\\n/reject ID — отменить действие.\\n/help — показать команды.\\n\\nПеред изменениями я сначала покажу, что собираюсь сделать, и попрошу подтверждение 🙂";
         await finalizeUpdate(responseText);
         return json({ text: responseText });
       }
