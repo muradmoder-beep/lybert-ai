@@ -548,7 +548,7 @@ Deno.serve(async (req: Request) => {
           true,
         ));
         if (review?.consistent === false && typeof review.correctedAnswer === "string" && review.correctedAnswer.trim()) {
-          answer = review.correctedAnswer.trim().slice(0, 12000);
+          answer = normalizePlainText(review.correctedAnswer.trim().slice(0, 12000));
         }
       } catch (_) { /* Keep the original answer if the optional review fails. */ }
     }
