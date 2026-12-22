@@ -1,4 +1,4 @@
-import { buildConversationContents, buildConversationSystemPrompt } from "./conversation_context.ts";
+import { buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, sanitizeConversationSummary, shouldRefreshConversationSummary } from "./conversation_context.ts";
 
 Deno.test("conversation history is restored to chronological order", () => {
   const messages = buildConversationContents([
@@ -28,4 +28,23 @@ Deno.test("system prompt resolves short confirmations and avoids repeated questi
   if (!prompt.includes("«да», «нет», «хорошо», «давай», «продолжаем»")) throw new Error("Missing short-confirmation guidance");
   if (!prompt.includes("Не задавай повторно вопрос")) throw new Error("Missing anti-repeat guidance");
   if (!prompt.includes("ПАМЯТЬ: любит короткие ответы")) throw new Error("Memory context was dropped");
+});
+
+
+Deno.test("rolling summary waits for a useful batch and is bounded", () => {
+  if (shouldRefreshConversationSummary(4)) throw new Error("Should wait for a batch of five");
+  if (!shouldRefreshConversationSummary(5)) throw new Error("Five older messages should trigger summarization");
+  const prompt = buildConversationSummaryPrompt("Старое резюме", [
+    { role: "user", content: "Выбрали второй вариант" },
+    { role: "assistant", content: "Продолжаем с ним" },
+  ]);
+  if (!prompt.includes("Старое резюме") || !prompt.includes("Выбрали второй вариант")) {
+    throw new Error("Summary prompt must combine previous summary and new turns");
+  }
+  if (sanitizeConversationSummary("  новое резюме  ") !== "новое резюме") {
+    throw new Error("Summary output should be trimmed");
+  }
+  if (sanitizeConversationSummary("x".repeat(3000)).length !== 2400) {
+    throw new Error("Summary output must be capped");
+  }
 });
