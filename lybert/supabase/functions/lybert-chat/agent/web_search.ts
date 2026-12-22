@@ -56,6 +56,9 @@ export function parseDuckDuckGoResults(html: string, limit = 5): WebSearchResult
 
 type FeedConfig = { url: string; label: string };
 const CLOUDFLARE_FEEDS: FeedConfig[] = [
+  // Product-specific RSS prevents broad Cloudflare announcements from crowding
+  // out actual Workers releases.
+  { url: "https://developers.cloudflare.com/changelog/rss/workers.xml", label: "Cloudflare Workers Changelog (официальный)" },
   { url: "https://developers.cloudflare.com/changelog/rss/index.xml", label: "Cloudflare Changelog (официальный)" },
   { url: "https://blog.cloudflare.com/rss/", label: "Cloudflare Blog (официальный)" },
 ];
@@ -67,7 +70,7 @@ function xmlTag(block: string, tag: string): string {
 }
 
 /** Parses official Cloudflare RSS entries and retains their publisher-provided publication dates. */
-export function parseCloudflareRss(xml: string, query: string, limit = 5): WebSearchResult[] {
+export function parseCloudflareRss(xml: string, query: string, limit = 5, sourceLabel = "Cloudflare Changelog (официальный)"): WebSearchResult[] {
   const terms = query.toLowerCase().match(/[a-z0-9а-яё]{3,}/gi) || [];
   const ignored = new Set(["найди", "последние", "последний", "новости", "сегодня", "вчера", "источники", "ссылки", "дай", "мне", "за", "the", "latest", "news", "today", "source", "links", "about"]);
   const keywords = [...new Set(terms.filter((term) => !ignored.has(term)))];
@@ -90,7 +93,7 @@ export function parseCloudflareRss(xml: string, query: string, limit = 5): WebSe
       url,
       snippet: description,
       publishedAt: new Date(timestamp).toISOString(),
-      source: url.includes("developers.cloudflare.com") ? "Cloudflare Changelog (официальный)" : "Cloudflare Blog (официальный)",
+      source: sourceLabel,
     });
   }
   return results.sort((a, b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, Math.max(1, Math.min(8, limit)));
@@ -139,7 +142,7 @@ export async function searchWeb(
         if (!response.ok) throw new Error(`Official feed unavailable: ${feed.label}`);
         const xml = await response.text();
         if (xml.length > 1_000_000) throw new Error("Official feed exceeded the size limit.");
-        return parseCloudflareRss(xml, boundedQuery, 8);
+        return parseCloudflareRss(xml, boundedQuery, 8, feed.label);
       })());
     }
   }
@@ -164,9 +167,12 @@ export async function searchWeb(
   }
   return [...unique.values()]
     .sort((a, b) => {
+      const aWorkersFeed = a.source?.includes("Workers Changelog") ? 1 : 0;
+      const bWorkersFeed = b.source?.includes("Workers Changelog") ? 1 : 0;
       const aOfficial = a.source?.includes("официальный") ? 1 : 0;
       const bOfficial = b.source?.includes("официальный") ? 1 : 0;
-      return bOfficial - aOfficial || Date.parse(b.publishedAt || "1970-01-01") - Date.parse(a.publishedAt || "1970-01-01");
+      return bWorkersFeed - aWorkersFeed || bOfficial - aOfficial ||
+        Date.parse(b.publishedAt || "1970-01-01") - Date.parse(a.publishedAt || "1970-01-01");
     })
     .slice(0, Math.max(1, Math.min(5, limit)));
 }
