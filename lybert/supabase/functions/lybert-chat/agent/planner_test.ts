@@ -1,4 +1,5 @@
 import { createTelegramMemorySearchTool } from "./memory_tools.ts";
+import { createWebFetchTool } from "./web_search.ts";
 import { runAgentTask, planAgentTask } from "./planner.ts";
 
 function assertEquals(actual: unknown, expected: unknown, message = "Values differ") {
@@ -104,4 +105,39 @@ Deno.test("planner rejects malformed JSON, oversized tasks, and provider failure
     ok: false,
     reason: "planner_unavailable",
   });
+});
+
+
+Deno.test("explicit public page reading routes directly to web.fetch, not memory search", async () => {
+  let fetchedUrl = "";
+  let plannerCalled = false;
+  const webFetch = createWebFetchTool(async (input, init) => {
+    fetchedUrl = String(input);
+    return new Response("<html><head><title>Example</title></head><body><h1>Example Domain</h1><p>This domain is for illustrative examples.</p></body></html>", {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  });
+  const result = await runAgentTask(
+    "Прочитай страницу https://example.com и кратко расскажи, что на ней находится.",
+    [webFetch],
+    { userId: "trusted-chat-900", requestId: "url-fetch-routing-test" },
+    async () => {
+      plannerCalled = true;
+      throw new Error("The model planner should not be needed for explicit URL reading.");
+    },
+  );
+
+  assertEquals(plannerCalled, false);
+  assertEquals(fetchedUrl, "https://example.com/");
+  assertEquals(result.status, "executed");
+  if (result.status === "executed") {
+    assertEquals(result.plan.steps[0].tool, "web.fetch");
+    assertEquals(result.execution.status, "completed");
+    assertEquals(result.execution.steps[0].status, "success");
+    const output = result.execution.steps[0];
+    if (output.status === "success") {
+      assertEquals(JSON.stringify(output.output).includes("Example Domain"), true);
+    }
+  }
 });
