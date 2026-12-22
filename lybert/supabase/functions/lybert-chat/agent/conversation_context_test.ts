@@ -1,3 +1,4 @@
+import { createSupabaseMemorySearchBackend } from "./memory_tools.ts";
 import { buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, sanitizeConversationSummary, shouldRefreshConversationSummary } from "./conversation_context.ts";
 
 Deno.test("conversation history is restored to chronological order", () => {
@@ -49,4 +50,33 @@ Deno.test("rolling summary waits for a useful batch and is bounded", () => {
   if (sanitizeConversationSummary("x".repeat(3000)).length !== 2400) {
     throw new Error("Summary output must be capped");
   }
+});
+
+
+Deno.test("memory search ranks semantically relevant Russian memories", async () => {
+  const backend = createSupabaseMemorySearchBackend({
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "test-key",
+    fetcher: async () => new Response(JSON.stringify([
+      { content: "Проект LYBERT AI — личный помощник", category: "project", importance: 5, updated_at: "2026-01-02" },
+      { content: "Предпочитает короткие и понятные ответы", category: "preference", importance: 3, updated_at: "2026-01-01" },
+      { content: "Тренируется дома без гантелей", category: "habit", importance: 2, updated_at: "2025-12-01" },
+    ]), { status: 200, headers: { "Content-Type": "application/json" } }),
+  });
+  const results = await backend("trusted-chat-1", "какие ответы предпочитаю короткие", 5);
+  if (results[0]?.content !== "Предпочитает короткие и понятные ответы") {
+    throw new Error("Relevant preference should rank first");
+  }
+});
+
+Deno.test("memory search excludes unrelated memories", async () => {
+  const backend = createSupabaseMemorySearchBackend({
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "test-key",
+    fetcher: async () => new Response(JSON.stringify([
+      { content: "Предпочитает короткие и понятные ответы", category: "preference", importance: 3, updated_at: "2026-01-01" },
+    ]), { status: 200 }),
+  });
+  const results = await backend("trusted-chat-1", "где находится ближайший аэропорт", 5);
+  if (results.length !== 0) throw new Error("Unrelated memories must not be returned");
 });
