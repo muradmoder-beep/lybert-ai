@@ -1,5 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createSupabaseTelegramMemorySearchTool } from "./agent/memory_tools.ts";
+import { createSupabaseApprovalStore } from "./agent/supabase_approval_store.ts";
+import { approveAndExecute, createApprovalRequest, rejectApproval, type ApprovalTool } from "./agent/approval_workflow.ts";
+import type { AgentToolRegistration } from "./agent/executor.ts";
+import type { JsonValue } from "./agent/contracts.ts";
 import { runAgentTask } from "./agent/planner.ts";
 import { createWebSearchTool, formatWebSearchContext, searchWeb } from "./agent/web_search.ts";
 import { buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, sanitizeConversationSummary, shouldRefreshConversationSummary } from "./agent/conversation_context.ts";
@@ -85,6 +89,62 @@ Deno.serve(async (req: Request) => {
         const raw = await response.text();
         if (!response.ok) throw new Error(`Database RPC error ${response.status}: ${raw.slice(0, 400)}`);
         return raw ? JSON.parse(raw) : null;
+      };
+
+      const telegramUserId = String(body?.user_id ?? "");
+      const chatType = String(body?.chat_type ?? "");
+      const ensureTelegramProfile = async () => await db("telegram_profiles?on_conflict=chat_id", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          username: body.username || null,
+          first_name: body.first_name || null,
+          last_name: body.last_name || null,
+          updated_at: new Date().toISOString()
+        })
+      });
+      const approvalStore = createSupabaseApprovalStore({ supabaseUrl, serviceRoleKey: serviceKey });
+      const memoryWriteHandler: ApprovalTool["handler"] = async (input, context) => {
+        const content = typeof input.content === "string" ? input.content.trim() : "";
+        const category = typeof input.category === "string" ? input.category : "general";
+        const importance = typeof input.importance === "number" ? input.importance : 3;
+        if (content.length < 3 || content.length > 1000 ||
+            !["general", "preference", "project", "goal"].includes(category) ||
+            !Number.isInteger(importance) || importance < 1 || importance > 5) {
+          throw new Error("Invalid memory input.");
+        }
+        await db("telegram_memories", {
+          method: "POST",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ chat_id: chatId, content, category, importance })
+        });
+        return { saved: true, category, importance, requestId: context.requestId };
+      };
+      const memoryApprovalTool: ApprovalTool = {
+        name: "memory.remember",
+        risk: "write",
+        handler: memoryWriteHandler
+      };
+      const memoryWriteRegistration: AgentToolRegistration = {
+        definition: {
+          name: "memory.remember",
+          description: "Save a user memory only when the user's task explicitly asks LYBERT to remember something. This is a write action and requires approval.",
+          risk: "write",
+          inputSchema: {
+            type: "object",
+            properties: {
+              content: { type: "string", minLength: 3, maxLength: 1000 },
+              category: { type: "string", enum: ["general", "preference", "project", "goal"] },
+              importance: { type: "integer", minimum: 1, maximum: 5 }
+            },
+            required: ["content"],
+            additionalProperties: false
+          },
+          timeoutMs: 4000,
+          maxOutputChars: 1000
+        },
+        handler: memoryWriteHandler
       };
 
       // Model-driven planning remains internal and disabled unless an operator enables it.
