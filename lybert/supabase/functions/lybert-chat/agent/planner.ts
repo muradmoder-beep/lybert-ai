@@ -54,6 +54,28 @@ export async function planAgentTask(
     return { ok: false, reason: "invalid_task" };
   }
 
+  // A direct URL-reading request has an unambiguous tool route. Do not let
+  // the language model accidentally send it to memory.search or web.search.
+  const pageUrlMatch = boundedTask.match(/https?:\\/\\/[^\\s<>"']+/i);
+  const requestsPageReading = /(?:прочита\\w*|откро\\w*|изучи\\w*|содержим\\w*|перескаж\\w*|кратко\\s+расскаж\\w*|read\\s+(?:the\\s+)?page|open\\s+(?:the\\s+)?page|summari[sz]e)/i.test(boundedTask);
+  const fetchTool = tools.find((tool) => tool.name === "web.fetch");
+  if (pageUrlMatch && requestsPageReading && fetchTool) {
+    const url = pageUrlMatch[0].replace(/[),.!?]+$/, "");
+    const directPlan: unknown = {
+      version: 1,
+      summary: "Прочитать указанную веб-страницу",
+      steps: [{
+        id: "read_page",
+        tool: "web.fetch",
+        input: { url },
+        rationale: "Пользователь явно попросил прочитать страницу по указанному URL",
+      }],
+    };
+    const directValidation = validateAgentPlan(directPlan, tools);
+    if (!directValidation.ok) return { ok: false, reason: directValidation.reason };
+    return { ok: true, plan: directValidation.plan };
+  }
+
   let rawText: string;
   try {
     rawText = await generate(planningPrompt(boundedTask, tools));
