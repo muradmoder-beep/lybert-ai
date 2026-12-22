@@ -41,7 +41,7 @@ Deno.test("Supabase approval adapter inserts only the server-side approval snaps
   assertEquals(body.tool_name, "message.send");
 });
 
-Deno.test("Supabase approval adapter scopes reads by both approval ID and chat ID", async () => {
+Deno.test("Supabase approval adapter scopes reads by approval ID, chat ID and sender ID", async () => {
   let capturedUrl = "";
   const store = createSupabaseApprovalStore({
     supabaseUrl: "https://example.supabase.co",
@@ -55,12 +55,13 @@ Deno.test("Supabase approval adapter scopes reads by both approval ID and chat I
       }]);
     },
   });
-  const result = await store.get(sample.id, sample.chatId);
+  const result = await store.get(sample.id, sample.chatId, sample.userId);
   assertEquals(result?.chatId, "12345");
   assertEquals(result?.tool, "message.send");
   const url = new URL(capturedUrl);
   assertEquals(url.searchParams.get("id"), `eq.${sample.id}`);
   assertEquals(url.searchParams.get("chat_id"), "eq.12345");
+  assertEquals(url.searchParams.get("user_id"), "eq.12345");
 });
 
 Deno.test("Supabase approval adapter uses atomic claim RPC with the expected hash", async () => {
@@ -81,11 +82,12 @@ Deno.test("Supabase approval adapter uses atomic claim RPC with the expected has
     },
   });
   const result = await store.claim({
-    id: sample.id, chatId: sample.chatId, planHash: sample.planHash, now: "2026-12-22T12:01:00.000Z",
+    id: sample.id, chatId: sample.chatId, userId: sample.userId, planHash: sample.planHash, now: "2026-12-22T12:01:00.000Z",
   });
   assertEquals(capturedUrl, "https://example.supabase.co/rest/v1/rpc/claim_telegram_agent_approval");
   assertEquals(capturedBody.p_approval_id, sample.id);
   assertEquals(capturedBody.p_chat_id, sample.chatId);
+  assertEquals(capturedBody.p_user_id, sample.userId);
   assertEquals(capturedBody.p_plan_hash, sample.planHash);
   assertEquals(result?.status, "executing");
 });
@@ -102,7 +104,7 @@ Deno.test("Supabase approval adapter settles only executing records", async () =
       return Response.json([{ id: sample.id }]);
     },
   });
-  assertEquals(await store.settle(sample.id, "completed"), true);
+  assertEquals(await store.settle(sample.id, sample.chatId, sample.userId, "completed"), true);
   const url = new URL(capturedUrl);
   assertEquals(url.searchParams.get("status"), "eq.executing");
   assertEquals(capturedBody.status, "completed");
@@ -114,7 +116,7 @@ Deno.test("Supabase approval adapter maps reject RPC results to a closed status 
     serviceRoleKey: "server-secret",
     fetcher: async () => Response.json("expired"),
   });
-  assertEquals(await store.reject({ id: sample.id, chatId: sample.chatId, now: sample.expiresAt }), "expired");
+  assertEquals(await store.reject({ id: sample.id, chatId: sample.chatId, userId: sample.userId, now: sample.expiresAt }), "expired");
 });
 
 
