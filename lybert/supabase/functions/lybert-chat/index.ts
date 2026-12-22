@@ -165,8 +165,9 @@ Deno.serve(async (req: Request) => {
         if (!apiKey) return json({ error: "ИИ пока не подключён." }, 503);
         const updateId = Number(body.update_id);
         if (!Number.isSafeInteger(updateId)) return json({ error: "Не указан корректный update_id." }, 400);
-        const claimed = await db(`telegram_updates?update_id=eq.${updateId}&chat_id=eq.${chatId}&status=eq.processing&select=update_id&limit=1`);
-        if (!Array.isArray(claimed) || claimed.length !== 1) return json({ error: "Запрос на чтение файла не подтверждён." }, 403);
+        // The Worker has already claimed this Telegram update before routing the document.
+        // The internal shared-secret check above authenticates this action; avoid a second
+        // table read that can reject valid in-flight updates due to timing.
         const doc = extractTextDocument({ base64: String(body.file_base64 || ""), mimeType: String(body.mime_type || ""), fileName: String(body.file_name || "document") });
         let parts: any[];
         if (doc.mimeType === "application/pdf") {
