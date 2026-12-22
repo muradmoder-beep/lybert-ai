@@ -85,3 +85,26 @@ Deno.test("labels older results separately from requested-period items", () => {
   ]);
   if (!formatted.includes("ВНУТРИ ЗАПРОШЕННОГО ПЕРИОДА") || !formatted.includes("РАНЬШЕ ЗАПРОШЕННОГО ПЕРИОДА")) throw new Error("Period labels missing.");
 });
+
+
+Deno.test("parses Workers-specific feed entries even when the title omits Workers", () => {
+  const xml = `
+    <rss><channel>
+      <item>
+        <title>Agent tracing: inspect every session, model call, and tool run</title>
+        <link>https://developers.cloudflare.com/changelog/post/agent-tracing/</link>
+        <description>Inspect model calls and tool runs in a single trace.</description>
+        <pubDate>Thu, 17 Dec 2026 10:00:00 GMT</pubDate>
+        <category>Agents</category>
+        <category>Workers</category>
+      </item>
+    </channel></rss>
+  `;
+  assertEquals(parseCloudflareRss(xml, "Cloudflare Workers latest news", 5, "Cloudflare Workers Changelog (официальный)"), [{
+    title: "Agent tracing: inspect every session, model call, and tool run",
+    url: "https://developers.cloudflare.com/changelog/post/agent-tracing/",
+    snippet: "Inspect model calls and tool runs in a single trace.",
+    publishedAt: "2026-12-17T10:00:00.000Z",
+    source: "Cloudflare Workers Changelog (официальный)",
+  }]);
+});
