@@ -1,6 +1,7 @@
 // Setup credential is stored only as a Cloudflare Worker secret.
 
 const SUPABASE_FUNCTION = "https://hglvrvfffgjnffiwtidv.supabase.co/functions/v1/lybert-chat";
+let commandMenuConfigured = false;
 
 async function webhookSecret(token) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
@@ -25,6 +26,25 @@ async function handleTelegram(request, env) {
   const expectedSecret = await webhookSecret(token);
   if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== expectedSecret) {
     return new Response("Unauthorized", { status: 401 });
+  }
+  if (!commandMenuConfigured) {
+    try {
+      await telegram(token, "setMyCommands", { commands: [
+        { command: "start", description: "Начать общение с LYBERT" },
+        { command: "help", description: "Показать все команды" },
+        { command: "new", description: "Начать новый диалог" },
+        { command: "memory", description: "Посмотреть сохранённую память" },
+        { command: "forget", description: "Удалить выбранные воспоминания" },
+        { command: "clearhistory", description: "Очистить историю с подтверждением" },
+        { command: "agent", description: "Поручить агенту задачу" },
+        { command: "compare", description: "Сравнить загруженные документы" },
+        { command: "approve", description: "Подтвердить действие" },
+        { command: "reject", description: "Отменить действие" }
+      ] });
+      commandMenuConfigured = true;
+    } catch (error) {
+      console.warn("LYBERT command menu update failed:", error?.message || String(error));
+    }
   }
 
   const update = await request.json();
@@ -72,6 +92,39 @@ async function handleTelegram(request, env) {
     return new Response("Update is already processing", { status: 503 });
   }
 
+  let statusMessageId = null;
+  let statusTimer = null;
+  let statusUpdates = Promise.resolve();
+  let statusPhase = 0;
+  const isCompareCommand = /^\/compare(?:@\w+)?(?:\s+|$)/i.test(text);
+  const isAgentCommand = /^\/agent(?:@\w+)?(?:\s+|$)/i.test(text);
+  const shouldShowProgress = !!message?.document || isCompareCommand || isAgentCommand || (!text.startsWith("/") && text.length > 0);
+  if (shouldShowProgress) {
+    let phases;
+    if (message?.document) phases = ["Читаю документ…", "Извлекаю главное…", "Готовлю пересказ…"];
+    else if (isCompareCommand) phases = ["Изучаю документы…", "Сопоставляю данные…", "Проверяю расхождения…"];
+    else if (isAgentCommand) phases = ["Планирую задачу…", "Выполняю шаги…", "Проверяю результат…"];
+    else if (/(?:найди|поищи|проверь|источник|ссылк|актуальн|последн|сегодня|новост|цена|погода|search|latest|today)/i.test(text)) phases = ["Ищу информацию…", "Сверяю найденное…", "Готовлю ответ…"];
+    else if (/(?:рассчитай|посчитай|сколько|сумма|накоп|не хватает|хватит ли|\d)/i.test(text)) phases = ["Думаю…", "Проверяю расчёт…", "Формирую ответ…"];
+    else phases = ["Думаю…", "Размышляю…", "Готовлю ответ…"];
+    try {
+      const status = await telegram(token, "sendMessage", { chat_id: chatId, text: phases[0] });
+      statusMessageId = status?.message_id || null;
+      if (statusMessageId) {
+        statusTimer = setInterval(() => {
+          statusPhase = (statusPhase + 1) % phases.length;
+          statusUpdates = statusUpdates.then(async () => {
+            if (!statusTimer || !statusMessageId) return;
+            await telegram(token, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
+            await telegram(token, "editMessageText", { chat_id: chatId, message_id: statusMessageId, text: phases[statusPhase] });
+          }).catch(() => {});
+        }, 2600);
+      }
+    } catch (error) {
+      console.warn("LYBERT progress message failed:", error?.message || String(error));
+    }
+  }
+
   try {
     let result;
     if (text === "/start") {
@@ -94,6 +147,33 @@ async function handleTelegram(request, env) {
         update_id: updateId,
         approval_id: match?.[1] || null
       });
+    } else if (/^\/compare(?:@\w+)?(?:\s+|$)/i.test(text)) {
+      const requestedTask = text.replace(/^\/compare(?:@\w+)?\s*/i, "").trim();
+      const pending = await callFunction({ action: "list_pending_documents", ...profile });
+      const docs = Array.isArray(pending?.documents) ? pending.documents : [];
+      if (docs.length < 2) {
+        result = { text: "Для сравнения нужно минимум два документа. Отправь мне 2–5 файлов TXT, PDF или DOCX по отдельности, а затем напиши /compare." };
+      } else {
+        const documents = [];
+        let totalBytes = 0;
+        for (const item of docs) {
+          const fileInfo = await telegram(token, "getFile", { file_id: item.telegram_file_id });
+          const filePath = String(fileInfo?.file_path || "");
+          if (!filePath || filePath.startsWith("/") || filePath.includes("..")) throw new Error("Invalid Telegram file path");
+          const download = await fetch("https://api.telegram.org/file/bot" + token + "/" + filePath);
+          if (!download.ok) throw new Error("Не удалось скачать один из документов.");
+          const bytes = new Uint8Array(await download.arrayBuffer());
+          totalBytes += bytes.length;
+          if (bytes.length > 5 * 1024 * 1024 || totalBytes > 5 * 1024 * 1024) throw new Error("Общий размер документов для сравнения не должен превышать 4 МБ.");
+          let binary = "";
+          for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+          documents.push({ id: item.id, file_name: item.file_name, mime_type: item.mime_type, file_base64: btoa(binary) });
+        }
+        const compared = await callFunction({ action: "document_compare_task", ...profile, documents, task: requestedTask || "Сравни документы и найди различия, совпадения и противоречия." });
+        if (compared?.error) throw new Error(compared.error);
+        await callFunction({ action: "consume_pending_documents", ...profile, ids: docs.map((item) => item.id) });
+        result = { text: compared?.text || "Не удалось получить результат сравнения." };
+      }
     } else if (/^\/agent(?:@\w+)?(?:\s+|$)/i.test(text)) {
       const task = text.replace(/^\/agent(?:@\w+)?\s*/i, "").trim();
       if (!task) {
@@ -175,6 +255,15 @@ async function handleTelegram(request, env) {
         try {
           const docResult = await callFunction({ action: "document_task", ...profile, update_id: updateId, file_name: name, mime_type: mime, file_base64: btoa(binary) });
           result = { text: docResult?.text || docResult?.error || "Не удалось прочитать документ." };
+          if (profile.chat_type === "private" && profile.user_id) {
+            try {
+              await callFunction({ action: "store_document_reference", ...profile, telegram_file_id: doc.file_id, file_name: name, mime_type: mime, file_size: bytes.length });
+              result.text += "\n\nФайл добавлен в список для сравнения. Можешь отправить ещё документы, затем напиши /compare (до 5 файлов, хранение 24 часа).";
+            } catch (storeError) {
+              console.warn("LYBERT pending document store failed:", storeError?.message || String(storeError));
+              result.text += "\n\nНе удалось добавить файл в очередь для сравнения. Возможно, там уже 5 документов.";
+            }
+          }
         } catch (error) {
           const message = error?.message || String(error);
           if (!message.includes("Чтение файлов доступно только в личном чате.")) throw error;
@@ -199,7 +288,7 @@ async function handleTelegram(request, env) {
     const answer = String(result?.text || result?.error || "Не получилось получить ответ. Попробуй ещё раз.").slice(0, 4000);
     // Agent results are produced in the Worker branch, so persist their reply
     // through the same idempotency RPC before sending it to Telegram.
-    if (/^\/agent(?:@\w+)?(?:\s+|$)/i.test(text)) {
+    if (/^\/(?:agent|compare)(?:@\w+)?(?:\s+|$)/i.test(text)) {
       const completed = await callFunction({
         action: "complete_update",
         chat_id: chatId,
@@ -209,9 +298,24 @@ async function handleTelegram(request, env) {
       if (completed?.ok !== true) throw new Error("Could not persist agent update response");
     }
     // Other Edge Function actions persist their replies before returning.
-    await telegram(token, "sendMessage", { chat_id: chatId, text: answer });
+    if (statusTimer) clearInterval(statusTimer);
+    await statusUpdates;
+    if (statusMessageId) {
+      try {
+        await telegram(token, "editMessageText", { chat_id: chatId, message_id: statusMessageId, text: answer });
+      } catch {
+        await telegram(token, "sendMessage", { chat_id: chatId, text: answer });
+      }
+    } else {
+      await telegram(token, "sendMessage", { chat_id: chatId, text: answer });
+    }
     return new Response("ok");
   } catch (error) {
+    if (statusTimer) clearInterval(statusTimer);
+    await statusUpdates;
+    if (statusMessageId) {
+      await telegram(token, "editMessageText", { chat_id: chatId, message_id: statusMessageId, text: "Не удалось завершить запрос. Попробуй ещё раз." }).catch(() => {});
+    }
     console.error("LYBERT webhook processing error:", error?.message || String(error));
     try {
       await callFunction({ action: "release_update", update_id: updateId, chat_id: chatId });
