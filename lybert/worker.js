@@ -172,8 +172,21 @@ async function handleTelegram(request, env) {
         if (bytes.length > 5 * 1024 * 1024) throw new Error("Файл превышает лимит 5 МБ.");
         let binary = "";
         for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-        const docResult = await callFunction({ action: "document_task", ...profile, update_id: updateId, file_name: name, mime_type: mime, file_base64: btoa(binary) });
-        result = { text: docResult?.text || docResult?.error || "Не удалось прочитать документ." };
+        try {
+          const docResult = await callFunction({ action: "document_task", ...profile, update_id: updateId, file_name: name, mime_type: mime, file_base64: btoa(binary) });
+          result = { text: docResult?.text || docResult?.error || "Не удалось прочитать документ." };
+        } catch (error) {
+          const message = error?.message || String(error);
+          if (!message.includes("Чтение файлов доступно только в личном чате.")) throw error;
+          result = { text: "Чтение файлов доступно только в личном чате." };
+          const completed = await callFunction({
+            action: "complete_update",
+            chat_id: chatId,
+            update_id: updateId,
+            response_text: result.text
+          });
+          if (completed?.ok !== true) throw new Error("Could not acknowledge rejected document update");
+        }
       }
     } else {
       result = await callFunction({
