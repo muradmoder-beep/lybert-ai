@@ -199,9 +199,11 @@ async function handleTelegram(request, env) {
     await telegram(token, "sendMessage", { chat_id: chatId, text: answer });
     return new Response("ok");
   } catch (error) {
+    console.error("LYBERT webhook processing error:", error?.message || String(error));
     try {
       await callFunction({ action: "release_update", update_id: updateId, chat_id: chatId });
-    } catch {
+    } catch (releaseError) {
+      console.error("LYBERT update release error:", releaseError?.message || String(releaseError));
       // The two-minute claim lease allows recovery if release itself is unavailable.
     }
     return new Response("Webhook processing failed", { status: 500 });
