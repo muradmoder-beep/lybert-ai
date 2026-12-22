@@ -138,6 +138,46 @@ Deno.serve(async (req: Request) => {
         risk: "write",
         handler: memoryWriteHandler
       };
+      const memoryDeleteApprovalTool: ApprovalTool = {
+        name: "memory.delete",
+        risk: "write",
+        handler: async (input) => {
+          const ids = Array.isArray(input.ids)
+            ? input.ids.filter((value): value is string => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value))
+            : [];
+          if (!ids.length || ids.length > 100) throw new Error("Invalid memory deletion selection.");
+          const query = new URLSearchParams({
+            chat_id: `eq.${chatId}`,
+            id: `in.(${ids.join(",")})`,
+            select: "id"
+          });
+          const deleted = await db(`telegram_memories?${query.toString()}`, {
+            method: "DELETE",
+            headers: { Prefer: "return=representation" }
+          });
+          const count = Array.isArray(deleted) ? deleted.length : 0;
+          return { message: `Удалено воспоминаний: ${count}. История переписки не затронута.` };
+        }
+      };
+      const historyClearApprovalTool: ApprovalTool = {
+        name: "history.clear",
+        risk: "write",
+        handler: async () => {
+          const messageQuery = new URLSearchParams({ chat_id: `eq.${chatId}`, select: "id" });
+          const deletedMessages = await db(`telegram_messages?${messageQuery.toString()}`, {
+            method: "DELETE",
+            headers: { Prefer: "return=representation" }
+          });
+          const conversationQuery = new URLSearchParams({ chat_id: `eq.${chatId}`, select: "id" });
+          const deletedConversations = await db(`telegram_conversations?${conversationQuery.toString()}`, {
+            method: "DELETE",
+            headers: { Prefer: "return=representation" }
+          });
+          const messageCount = Array.isArray(deletedMessages) ? deletedMessages.length : 0;
+          const conversationCount = Array.isArray(deletedConversations) ? deletedConversations.length : 0;
+          return { message: `История очищена. Удалено сообщений: ${messageCount}, диалогов: ${conversationCount}. Сохранённая память оставлена без изменений.` };
+        }
+      };
       const memoryWriteRegistration: AgentToolRegistration = {
         definition: {
           name: "memory.remember",
@@ -296,10 +336,14 @@ Deno.serve(async (req: Request) => {
           const result = await approveAndExecute(
             approvalStore,
             { id: approvalId, chatId: String(chatId), userId: telegramUserId },
-            [memoryApprovalTool],
+            [memoryApprovalTool, memoryDeleteApprovalTool, historyClearApprovalTool],
           );
+          const outputMessage = result.output && typeof result.output === "object" && !Array.isArray(result.output) &&
+            typeof (result.output as Record<string, unknown>).message === "string"
+            ? String((result.output as Record<string, unknown>).message)
+            : null;
           responseText = result.status === "completed"
-            ? "Готово. Информация сохранена в моей памяти."
+            ? outputMessage || "Готово."
             : result.status === "expired"
             ? "Срок подтверждения истёк. Создай задачу заново."
             : result.status === "failed"
@@ -349,7 +393,7 @@ Deno.serve(async (req: Request) => {
       if (!userText) return json({ error: "Сообщение пустое." }, 400);
 
       if (userText === "/help" || userText === "/help@" ) {
-        const responseText = "Вот что умею:\\n/new — начать новый диалог.\\n/memory — посмотреть, что я запомнил.\\n/forget текст — забыть конкретную вещь.\\n/agent задача — поручить агенту задачу.\\n/approve ID — подтвердить действие.\\n/reject ID — отменить действие.\\n/help — показать команды.\\n\\nПеред изменениями я сначала покажу, что собираюсь сделать, и попрошу подтверждение 🙂";
+        const responseText = "Вот что умею:\\n/new — начать новый диалог.\\n/memory — посмотреть, что я запомнил.\\n/forget текст — удалить выбранные воспоминания с подтверждением.\\n/clearhistory — очистить историю переписки с подтверждением.\\n/agent задача — поручить агенту задачу.\\n/approve ID — подтвердить действие.\\n/reject ID — отменить действие.\\n/help — показать команды.\\n\\nПеред изменениями я сначала покажу, что собираюсь сделать, и попрошу подтверждение 🙂";
         await finalizeUpdate(responseText);
         return json({ text: responseText });
       }
@@ -360,18 +404,71 @@ Deno.serve(async (req: Request) => {
         return json({ text: responseText });
       }
       if (userText === "/forget" || userText.startsWith("/forget ")) {
+        if (chatType !== "private" || !/^\\d{1,20}$/.test(telegramUserId)) {
+          const responseText = "Удаление памяти доступно только владельцу в личном чате.";
+          await finalizeUpdate(responseText);
+          return json({ text: responseText });
+        }
         const phrase = userText.slice(7).trim();
         if (!phrase) {
-          const responseText = "Что именно забыть? Напиши так: /forget текст";
+          const responseText = "Что именно забыть? Напиши: /forget часть текста из воспоминания";
           await finalizeUpdate(responseText);
           return json({ text: responseText });
         }
         if (updateId === null) return json({ error: "Не указан update_id." }, 400);
-        const responseText = await rpc("forget_telegram_memories", {
-          p_update_id: updateId,
-          p_chat_id: chatId,
-          p_phrase: phrase
+        const rows = await db(`telegram_memories?chat_id=eq.${chatId}&select=id,content&order=updated_at.desc&limit=100`);
+        const matches = (Array.isArray(rows) ? rows : []).filter((row: any) =>
+          typeof row?.content === "string" && row.content.toLocaleLowerCase("ru").includes(phrase.toLocaleLowerCase("ru"))
+        );
+        if (!matches.length) {
+          const responseText = "Подходящих воспоминаний не найдено. Ничего не удалено.";
+          await finalizeUpdate(responseText);
+          return json({ text: responseText });
+        }
+        const approval = await createApprovalRequest(approvalStore, {
+          id: crypto.randomUUID(),
+          chatId: String(chatId),
+          userId: telegramUserId,
+          tool: "memory.delete",
+          toolRisk: "write",
+          args: { ids: matches.map((row: any) => String(row.id)) },
+          summary: `Удалить ${matches.length} воспоминаний по запросу «${phrase.slice(0, 100)}»`,
         });
+        const preview = matches.slice(0, 8).map((row: any, index: number) => `${index + 1}. ${String(row.content).slice(0, 180)}`).join("\\n");
+        const responseText = `Найдено воспоминаний: ${matches.length}.\\n\\n${preview}${matches.length > 8 ? "\\n…и ещё " + (matches.length - 8) : ""}\\n\\nУдалить их?\\n/approve ${approval.id} — подтвердить\\n/reject ${approval.id} — отменить\\nЗапрос действует 10 минут.`;
+        await finalizeUpdate(responseText);
+        return json({ text: responseText });
+      }
+
+      if (userText === "/clearhistory" || userText === "/clear") {
+        if (chatType !== "private" || !/^\\d{1,20}$/.test(telegramUserId)) {
+          const responseText = "Очистка истории доступна только владельцу в личном чате.";
+          await finalizeUpdate(responseText);
+          return json({ text: responseText });
+        }
+        if (updateId === null) return json({ error: "Не указан update_id." }, 400);
+        const [messages, conversations] = await Promise.all([
+          db(`telegram_messages?chat_id=eq.${chatId}&select=id&limit=1000`),
+          db(`telegram_conversations?chat_id=eq.${chatId}&select=id&limit=1000`)
+        ]);
+        const messageCount = Array.isArray(messages) ? messages.length : 0;
+        const conversationCount = Array.isArray(conversations) ? conversations.length : 0;
+        if (!messageCount && !conversationCount) {
+          const responseText = "История уже пуста. Сохранённая память не затронута.";
+          await finalizeUpdate(responseText);
+          return json({ text: responseText });
+        }
+        const approval = await createApprovalRequest(approvalStore, {
+          id: crypto.randomUUID(),
+          chatId: String(chatId),
+          userId: telegramUserId,
+          tool: "history.clear",
+          toolRisk: "write",
+          args: { confirmScope: "all_chat_history" },
+          summary: `Очистить всю историю: примерно ${messageCount} сообщений и ${conversationCount} диалогов. Сохранённая память останется.`,
+        });
+        const responseText = `Будет очищена история переписки: примерно ${messageCount} сообщений и ${conversationCount} диалогов. Сохранённая память останется.\\n\\nПодтвердить?\\n/approve ${approval.id} — очистить\\n/reject ${approval.id} — отменить\\nЗапрос действует 10 минут.`;
+        await finalizeUpdate(responseText);
         return json({ text: responseText });
       }
 
