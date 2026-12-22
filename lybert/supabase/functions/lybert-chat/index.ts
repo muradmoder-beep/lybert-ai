@@ -161,7 +161,7 @@ Deno.serve(async (req: Request) => {
 
 
       if (body.action === "document_task") {
-        if (chatType !== "private" || !/^\\d{1,20}$/.test(telegramUserId)) return json({ error: "Чтение файлов доступно только в личном чате." }, 403);
+        if (chatType !== "private" || !/^\d{1,20}$/.test(telegramUserId)) return json({ error: "Чтение файлов доступно только в личном чате." }, 403);
         if (!apiKey) return json({ error: "ИИ пока не подключён." }, 503);
         const updateId = Number(body.update_id);
         if (!Number.isSafeInteger(updateId)) return json({ error: "Не указан корректный update_id." }, 400);
