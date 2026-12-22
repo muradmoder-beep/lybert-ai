@@ -94,8 +94,8 @@ async function handleTelegram(request, env) {
         update_id: updateId,
         approval_id: match?.[1] || null
       });
-    } else if (text.startsWith("/agent ")) {
-      const task = text.slice(7).trim();
+    } else if (/^\\/agent(?:@\\w+)?(?:\\s+|$)/i.test(text)) {
+      const task = text.replace(/^\\/agent(?:@\\w+)?\\s*/i, "").trim();
       if (!task) {
         result = { text: "Напиши задачу после команды. Например: /agent найди в моей памяти предпочтения по ответам" };
       } else {
