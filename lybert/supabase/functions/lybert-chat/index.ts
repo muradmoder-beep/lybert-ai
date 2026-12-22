@@ -234,6 +234,52 @@ Deno.serve(async (req: Request) => {
         if (completed !== true) throw new Error("Could not persist Telegram update response");
       };
 
+      if (body.action === "approval_usage") {
+        const responseText = "Используй команду с ID: /approve ID или /reject ID.";
+        await finalizeUpdate(responseText);
+        return json({ text: responseText });
+      }
+
+      if (body.action === "approve_agent_action" || body.action === "reject_agent_action") {
+        if (chatType !== "private" || !/^\\d{1,20}$/.test(telegramUserId)) {
+          return json({ error: "Подтверждения доступны только владельцу в личном чате." }, 403);
+        }
+        const approvalId = String(body.approval_id ?? "");
+        if (!/^[A-Za-z0-9_-]{8,64}$/.test(approvalId)) {
+          const responseText = "Некорректный ID. Используй /approve ID или /reject ID.";
+          await finalizeUpdate(responseText);
+          return json({ text: responseText });
+        }
+
+        let responseText: string;
+        if (body.action === "approve_agent_action") {
+          const result = await approveAndExecute(
+            approvalStore,
+            { id: approvalId, chatId: String(chatId), userId: telegramUserId },
+            [memoryApprovalTool],
+          );
+          responseText = result.status === "completed"
+            ? "Готово. Информация сохранена в моей памяти."
+            : result.status === "expired"
+            ? "Срок подтверждения истёк. Создай задачу заново."
+            : result.status === "failed"
+            ? "Не удалось выполнить действие. Повторно оно автоматически запускаться не будет."
+            : "Активное подтверждение не найдено или оно уже использовано.";
+        } else {
+          const result = await rejectApproval(
+            approvalStore,
+            { id: approvalId, chatId: String(chatId), userId: telegramUserId },
+          );
+          responseText = result === "rejected"
+            ? "Хорошо, действие отменено."
+            : result === "expired"
+            ? "Срок подтверждения уже истёк."
+            : "Активное подтверждение не найдено или оно уже использовано.";
+        }
+        await finalizeUpdate(responseText);
+        return json({ text: responseText });
+      }
+
       if (body.action === "start") {
         const responseText = "О, привет! Я LYBERT 🙂 Что обсудим?";
         await finalizeUpdate(responseText);
