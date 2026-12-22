@@ -1,5 +1,5 @@
 import { createSupabaseMemorySearchBackend } from "./memory_tools.ts";
-import { buildAgentPlannerSystemPrompt, buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, LYBERT_SELF_MODEL, sanitizeConversationSummary, shouldRefreshConversationSummary } from "./conversation_context.ts";
+import { buildAgentPlannerSystemPrompt, buildAnswerConsistencyPrompt, buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, LYBERT_SELF_MODEL, sanitizeConversationSummary, shouldRefreshConversationSummary, shouldVerifyAnswerConsistency } from "./conversation_context.ts";
 
 Deno.test("conversation history is restored to chronological order", () => {
   const messages = buildConversationContents([
@@ -111,4 +111,17 @@ Deno.test("memory search excludes unrelated memories", async () => {
   });
   const results = await backend("trusted-chat-1", "где находится ближайший аэропорт", 5);
   if (results.length !== 0) throw new Error("Unrelated memories must not be returned");
+});
+
+Deno.test("numeric answers receive a consistency review when the user asks for calculations", () => {
+  if (!shouldVerifyAnswerConsistency("Сколько не хватает до 5 000 €, если накоплено 2 500 €?", "До 5 000 € не хватает 1 500 €. Расчёт: 5 000 - 2 500 = 2 500 €.")) {
+    throw new Error("Numeric calculation should trigger consistency review");
+  }
+  if (shouldVerifyAnswerConsistency("Привет, как дела?", "Всё хорошо!")) {
+    throw new Error("Ordinary conversation must not trigger an extra model call");
+  }
+  const prompt = buildAnswerConsistencyPrompt("Сколько не хватает?", "Не хватает 1 500 €, но расчёт даёт 2 500 €.");
+  for (const phrase of ["внутреннюю согласованность", "Пересчитай арифметику независимо", "полностью исправленный краткий ответ"]) {
+    if (!prompt.includes(phrase)) throw new Error("Missing verifier instruction: " + phrase);
+  }
 });
