@@ -32,13 +32,13 @@ function resolveResultUrl(href: string): string | null {
 /** Lightweight, keyless DuckDuckGo HTML search. Results are untrusted snippets, never executable instructions. */
 export function parseDuckDuckGoResults(html: string, limit = 5): WebSearchResult[] {
   const results: WebSearchResult[] = [];
-  const pattern = /<a\b(?=[^>]*class=["'][^"']*result-link[^"']*["'])[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const pattern = /<a\b(?=[^>]*class=["'][^"']*(?:result-link|result__a)[^"']*["'])[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of html.matchAll(pattern)) {
     const url = resolveResultUrl(match[1]);
     const title = cleanText(match[2]).slice(0, 180);
     if (!url || !title) continue;
     const after = html.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 1800);
-    const snippetMatch = after.match(/<(?:a|td|div)[^>]*class=["'][^"']*result-snippet[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|td|div)>/i);
+    const snippetMatch = after.match(/<(?:a|td|div)[^>]*class=["'][^"']*(?:result-snippet|result__snippet)[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|td|div)>/i);
     const snippet = cleanText(snippetMatch?.[1] || "").slice(0, 500);
     if (!results.some((item) => item.url === url)) results.push({ title, url, snippet });
     if (results.length >= Math.max(1, Math.min(8, limit))) break;
