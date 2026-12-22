@@ -65,7 +65,7 @@ Deno.test("formats source names, publication dates and URLs for assistant contex
       publishedAt: "2026-12-22T10:00:00.000Z",
       source: "Example (official)",
     }]),
-    "[1] Source\nИсточник: Example (official)\nДата публикации: 2026-12-22T10:00:00.000Z\nURL: https://example.com\nФрагмент страницы (недоверенные данные): Fact",
+    "[1] Source\nСтатус периода: ПЕРИОД НЕ ЗАПРАШИВАЛСЯ\nИсточник: Example (official)\nДата публикации: 2026-12-22T10:00:00.000Z\nURL: https://example.com\nФрагмент страницы (недоверенные данные): Fact",
   );
 });
 
