@@ -68,3 +68,32 @@ Deno.test("stops when execution is cancelled", async () => {
   assertEquals(result.steps[0].status, "error");
   assertEquals((result.steps[0] as { code: string }).code, "execution_limit");
 });
+
+
+Deno.test("retries a timed-out read-only tool once and then completes", async () => {
+  let calls = 0;
+  const registry = [makeReadOnlyTool("memory.search", "Search", async () => {
+    calls++;
+    if (calls === 1) return await new Promise<JsonValue>((resolve) => setTimeout(() => resolve("late"), 30));
+    return [{ content: "Recovered result" }] as unknown as JsonValue;
+  }, { timeoutMs: 8 })];
+  const result = await executeAgentPlan(plan, registry, context);
+  assertEquals(calls, 2);
+  assertEquals(result.status, "completed");
+  assertEquals(result.steps[0].status, "success");
+});
+
+Deno.test("never retries a write-capable tool", async () => {
+  let calls = 0;
+  const registry: AgentToolRegistration[] = [{
+    definition: { name: "message.send", description: "Send", risk: "write", inputSchema: {}, timeoutMs: 5, maxOutputChars: 1000 },
+    handler: async () => {
+      calls++;
+      return await new Promise<JsonValue>((resolve) => setTimeout(() => resolve("late"), 30));
+    },
+  }];
+  const writePlan = { ...plan, steps: [{ ...plan.steps[0], tool: "message.send" }] };
+  const result = await executeAgentPlan(writePlan, registry, context);
+  assertEquals(calls, 0);
+  assertEquals(result.status, "awaiting_approval");
+});
