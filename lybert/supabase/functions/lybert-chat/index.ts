@@ -372,7 +372,7 @@ Deno.serve(async (req: Request) => {
     if (!body || !Array.isArray(body.messages) || body.messages.length === 0) return json({ error: "Передайте историю сообщений." }, 400);
     const messages = body.messages.slice(-20).map((item: any) => ({ role: item?.role === "model" ? "model" : "user", parts: [{ text: String(item?.content ?? "").slice(0, 12000) }] })).filter((item: any) => item.parts[0].text.trim());
     if (!messages.length || messages[messages.length - 1].role !== "user") return json({ error: "Последнее сообщение должно быть от пользователя." }, 400);
-    const answer = await gemini(apiKey, messages, "Ты LYBERT AI — дружелюбный и естественный собеседник. Отвечай на языке пользователя, обычно на «ты», без официоза и шаблонных вступлений. Пиши просто, тепло и по делу; лёгкий юмор уместен, но не используй сленг насильно. Подстраивайся под тон человека. Будь точным и честным, не выдумывай факты.");
+    const answer = await gemini(apiKey, messages, buildConversationSystemPrompt());
     return json({ text: answer, model: "gemini-3.5-flash-lite" });
   } catch (error) {
     if (error instanceof Error && error.name === "TimeoutError") return json({ error: "Модель отвечает слишком долго. Попробуйте ещё раз." }, 504);
