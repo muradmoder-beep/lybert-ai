@@ -49,8 +49,8 @@ export function buildAgentPlannerSystemPrompt(): string {
 
 /** Run a second-pass consistency review only for answers involving numbers. */
 export function shouldVerifyAnswerConsistency(userMessage: string, answer: string): boolean {
-  const hasNumbers = /\\d/.test(userMessage) && /\\d/.test(answer);
-  const asksForCheck = /(?:рассчит|расч[её]т|посчита|сколько|накоп|не хватает|хватит ли|проверь|проверить|обратн\\w* вычисл|месяц|сумм|итог|\\bcalculate\\b|\\bcheck\\b|\\btotal\\b)/i.test(userMessage);
+  const hasNumbers = /\d/.test(userMessage) && /\d/.test(answer);
+  const asksForCheck = /(?:рассчит|расч[её]т|посчита|сколько|накоп|не хватает|хватит ли|проверь|проверить|обратн\w* вычисл|месяц|сумм|итог|\bcalculate\b|\bcheck\b|\btotal\b)/i.test(userMessage);
   return hasNumbers && asksForCheck;
 }
 
@@ -66,7 +66,7 @@ export function buildAnswerConsistencyPrompt(userMessage: string, draftAnswer: s
     userMessage.slice(0, 6000),
     "ЧЕРНОВИК ОТВЕТА:",
     draftAnswer.slice(0, 6000),
-  ].join("\\n\\n");
+  ].join("\n\n");
 }
 
 export function buildConversationSystemPrompt(memoryContext = ""): string {
