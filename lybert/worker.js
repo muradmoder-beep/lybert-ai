@@ -157,7 +157,7 @@ async function handleTelegram(request, env) {
     const answer = String(result?.text || result?.error || "Не получилось получить ответ. Попробуй ещё раз.").slice(0, 4000);
     // Agent results are produced in the Worker branch, so persist their reply
     // through the same idempotency RPC before sending it to Telegram.
-    if (text.startsWith("/agent ")) {
+    if (/^\\/agent(?:@\\w+)?(?:\\s+|$)/i.test(text)) {
       const completed = await callFunction({
         action: "complete_update",
         chat_id: chatId,
