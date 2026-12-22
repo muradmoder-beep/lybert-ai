@@ -268,6 +268,114 @@ export function createWebSearchTool(fetcher: typeof fetch = fetch): AgentToolReg
   };
 }
 
+
+
+const WEB_FETCH_SCHEMA = {
+  type: "object",
+  properties: {
+    url: { type: "string", minLength: 8, maxLength: 2048 },
+  },
+  required: ["url"],
+  additionalProperties: false,
+} as const;
+
+function validatePublicWebUrl(raw: string): URL {
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new Error("Invalid URL."); }
+  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  const isIpLiteral = /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host) || host.includes(":");
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+      (url.port && !["80", "443"].includes(url.port)) ||
+      !host.includes(".") || isIpLiteral || !/^[a-z0-9.-]+$/.test(host) || host === "localhost" || host.endsWith(".localhost") ||
+      host.endsWith(".local") || host.endsWith(".internal") ||
+      /^(?:127\\.|10\\.|192\\.168\\.|169\\.254\\.|0\\.|172\\.(?:1[6-9]|2[0-9]|3[01])\\.)/.test(host) ||
+      host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) {
+    throw new Error("Only public HTTP(S) web pages are supported.");
+  }
+  url.hash = "";
+  return url;
+}
+
+/** Extract readable text from HTML without executing or returning active page content. */
+export function extractReadablePageText(source: string): string {
+  return decodeHtml(source
+    .replace(/<!--[\\s\\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|canvas|iframe|form|nav|footer|header)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, " ")
+    .replace(/<(br|\\/p|\\/div|\\/li|\\/h[1-6]|\\/tr)\\b[^>]*>/gi, "\\n")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\\s+/g, " "))
+    .replace(/\\s+([.,!?;:])/g, "$1")
+    .trim()
+    .slice(0, 6000);
+}
+
+/** Fetch one user-requested public page; redirects, size, content type and time are bounded. */
+export function createWebFetchTool(fetcher: typeof fetch = fetch): AgentToolRegistration {
+  return {
+    ...makeReadOnlyTool(
+      "web.fetch",
+      "Read the visible text of one public HTTP(S) page supplied by the user or found in trusted search results. Does not execute scripts or download files.",
+      async (input): Promise<JsonValue> => {
+        if (typeof input.url !== "string" || input.url.length > 2048) throw new Error("Invalid URL.");
+        let current = validatePublicWebUrl(input.url);
+        for (let redirect = 0; redirect <= 3; redirect++) {
+          const response = await fetcher(current.toString(), {
+            redirect: "manual",
+            headers: { "User-Agent": "LYBERT-AI/1.0", "Accept": "text/html, text/plain, application/json" },
+            signal: AbortSignal.timeout(6000),
+          });
+          if ([301, 302, 303, 307, 308].includes(response.status)) {
+            const location = response.headers.get("location");
+            if (!location || redirect === 3) throw new Error("Too many or invalid redirects.");
+            current = validatePublicWebUrl(new URL(location, current).toString());
+            continue;
+          }
+          if (!response.ok) throw new Error("The requested page could not be opened.");
+          const contentType = response.headers.get("content-type")?.toLowerCase() || "";
+          if (!/(text\\/html|text\\/plain|application\\/json)/.test(contentType)) {
+            throw new Error("Only HTML, plain text and JSON pages can be read.");
+          }
+          const reader = response.body?.getReader();
+          if (!reader) throw new Error("The page returned no readable content.");
+          const chunks: Uint8Array[] = [];
+          let total = 0;
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              total += value.byteLength;
+              if (total > 500_000) {
+                await reader.cancel();
+                throw new Error("The page is larger than the 500 KB reading limit.");
+              }
+              chunks.push(value);
+            }
+          } finally {
+            reader.releaseLock();
+          }
+          const bytes = new Uint8Array(total);
+          let offset = 0;
+          for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+          const raw = new TextDecoder().decode(bytes);
+          const text = contentType.includes("text/html") ? extractReadablePageText(raw) : raw.slice(0, 6000);
+          if (!text) throw new Error("No readable text was found on the page.");
+          return { url: current.toString(), contentType, text };
+        }
+        throw new Error("Too many redirects.");
+      },
+      { timeoutMs: 9000, maxOutputChars: 6500 },
+    ),
+    definition: {
+      name: "web.fetch",
+      description: "Fetch and extract readable text from a user-supplied public HTTP(S) page; does not execute page scripts or download files.",
+      risk: "read",
+      inputSchema: WEB_FETCH_SCHEMA,
+      timeoutMs: 9000,
+      maxOutputChars: 6500,
+    },
+  };
+}
+
 export function formatWebSearchContext(results: readonly WebSearchResult[]): string {
   if (!results.length) return "Поиск не нашёл датированных результатов в заданном временном диапазоне и за предыдущие 30 дней. Не утверждай, что новостей не существует вообще.";
   return results.map((item, index) =>

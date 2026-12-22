@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { formatWebSearchContext, parseCloudflareRss, parseCloudflareWorkersChangelogHtml, parseDuckDuckGoResults, searchWeb } from "./web_search.ts";
+import { createWebFetchTool, extractReadablePageText, formatWebSearchContext, parseCloudflareRss, parseCloudflareWorkersChangelogHtml, parseDuckDuckGoResults, searchWeb } from "./web_search.ts";
 
 Deno.test("parses DuckDuckGo results and unwraps redirect URLs", () => {
   const html = `
@@ -151,4 +151,64 @@ Deno.test("falls back to dated entries from the official Workers changelog page"
       source: "Cloudflare Workers Changelog (официальная страница)",
     },
   ]);
+});
+
+
+Deno.test("extracts readable text and removes executable page sections", () => {
+  assertEquals(
+    extractReadablePageText("<h1>Hello</h1><script>alert(1)</script><p>Useful <b>page</b> text.</p>"),
+    "Hello Useful page text.",
+  );
+});
+
+Deno.test("web.fetch rejects local hosts and IP literals before network access", async () => {
+  let called = false;
+  const fetcher = (async () => {
+    called = true;
+    return new Response("unexpected");
+  }) as typeof fetch;
+  const tool = createWebFetchTool(fetcher);
+  for (const url of ["http://localhost/admin", "http://127.0.0.1/", "http://192.168.1.1/", "file:///etc/passwd"]) {
+    let rejected = false;
+    try {
+      await tool.handler({ url }, { userId: "test", requestId: "test" });
+    } catch { rejected = true; }
+    assertEquals(rejected, true);
+  }
+  assertEquals(called, false);
+});
+
+Deno.test("web.fetch follows safe redirects and returns extracted page text", async () => {
+  let calls = 0;
+  const fetcher = (async (input: RequestInfo | URL) => {
+    calls++;
+    const url = String(input);
+    if (url === "https://example.com/start") {
+      return new Response(null, { status: 302, headers: { location: "/article" } });
+    }
+    return new Response("<h1>Article</h1><p>Readable content.</p>", {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }) as typeof fetch;
+  const tool = createWebFetchTool(fetcher);
+  const result = await tool.handler({ url: "https://example.com/start" }, { userId: "test", requestId: "test" });
+  assertEquals(calls, 2);
+  assertEquals((result as { url: string }).url, "https://example.com/article");
+  assertEquals((result as { text: string }).text, "Article Readable content.");
+});
+
+Deno.test("web.fetch blocks redirects to local hosts", async () => {
+  let calls = 0;
+  const fetcher = (async () => {
+    calls++;
+    return new Response(null, { status: 302, headers: { location: "http://127.0.0.1/private" } });
+  }) as typeof fetch;
+  const tool = createWebFetchTool(fetcher);
+  let rejected = false;
+  try {
+    await tool.handler({ url: "https://example.com/redirect" }, { userId: "test", requestId: "test" });
+  } catch { rejected = true; }
+  assertEquals(rejected, true);
+  assertEquals(calls, 1);
 });

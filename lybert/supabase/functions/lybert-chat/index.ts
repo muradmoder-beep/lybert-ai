@@ -5,7 +5,7 @@ import { approveAndExecute, createApprovalRequest, rejectApproval, type Approval
 import type { AgentToolRegistration } from "./agent/executor.ts";
 import type { JsonValue } from "./agent/contracts.ts";
 import { runAgentTask } from "./agent/planner.ts";
-import { createWebSearchTool, formatWebSearchContext, searchWeb } from "./agent/web_search.ts";
+import { createWebFetchTool, createWebSearchTool, formatWebSearchContext, searchWeb } from "./agent/web_search.ts";
 import { buildAgentPlannerSystemPrompt, buildAnswerConsistencyPrompt, buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, sanitizeConversationSummary, shouldRefreshConversationSummary, shouldVerifyAnswerConsistency } from "./agent/conversation_context.ts";
 
 const corsHeaders = {
@@ -183,7 +183,7 @@ Deno.serve(async (req: Request) => {
         const task = typeof body.task === "string" ? body.task : "";
         const result = await runAgentTask(
           task,
-          [memoryTool, createWebSearchTool(), memoryWriteRegistration],
+          [memoryTool, createWebSearchTool(), createWebFetchTool(), memoryWriteRegistration],
           {
             userId: telegramUserId,
             requestId: `agent-task-${agentUpdateId}`,
