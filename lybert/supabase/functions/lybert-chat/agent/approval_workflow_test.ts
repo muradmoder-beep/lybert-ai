@@ -132,7 +132,7 @@ Deno.test("reject command only changes a pending request once", async () => {
   const store = new MemoryApprovalStore();
   await createApprovalRequest(store, base);
   assertEquals(await rejectApproval(store, { id: base.id, chatId: base.chatId, userId: base.userId, now: fixedNow }), "rejected");
-  assertEquals(await rejectApproval(store, { id: base.id, chatId: base.chatId, now: fixedNow }), "unavailable");
+  assertEquals(await rejectApproval(store, { id: base.id, chatId: base.chatId, userId: base.userId, now: fixedNow }), "unavailable");
 });
 
 Deno.test("another Telegram sender in the same chat cannot approve the request", async () => {
