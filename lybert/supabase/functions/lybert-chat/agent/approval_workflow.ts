@@ -2,7 +2,6 @@ import type { JsonValue } from "./contracts.ts";
 
 export type ApprovalStatus =
   | "pending"
-  | "approved"
   | "rejected"
   | "expired"
   | "executing"
@@ -100,7 +99,7 @@ export async function approveAndExecute(
   if (!request) return { status: "unavailable" };
   if (request.status !== "pending") return { status: "unavailable" };
   if (Date.parse(request.expiresAt) <= Date.parse(now)) {
-    await store.reject({ id: request.id, chatId: input.chatId, now });
+    await store.reject({ id: request.id, chatId: input.chatId, userId: input.userId, now });
     return { status: "expired" };
   }
 
@@ -147,14 +146,14 @@ export async function approveAndExecute(
     await store.settle(claimed.id, input.chatId, input.userId, "completed");
     return { status: "completed", output };
   } catch {
-    await store.settle(claimed.id, "failed");
+    await store.settle(claimed.id, input.chatId, input.userId, "failed");
     return { status: "failed" };
   }
 }
 
 export async function rejectApproval(
   store: ApprovalStore,
-  input: { id: string; chatId: string; now?: Date },
+  input: { id: string; chatId: string; userId: string; now?: Date },
 ): Promise<"rejected" | "expired" | "unavailable"> {
   return await store.reject({
     id: input.id,
