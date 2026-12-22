@@ -231,7 +231,7 @@ Deno.test("filters unrelated Bing results for an AI-model search", async () => {
 
 Deno.test("unwraps Bing redirect URLs to the actual destination", () => {
   const destination = "https://example.com/free-ai-models";
-  const wrapped = "a1" + btoa(destination).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  const wrapped = "a1" + btoa(destination).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
   const url = "https://www.bing.com/ck/a?u=" + wrapped;
   assertEquals(parseBingResults(`<li class="b_algo"><h2><a href="${url}">Free AI models</a></h2><p>Free API models and usage limits.</p></li>`)[0].url, destination);
 });
