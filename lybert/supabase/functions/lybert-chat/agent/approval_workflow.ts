@@ -143,8 +143,8 @@ export async function approveAndExecute(
       userId: claimed.userId,
       requestId: `approval-${claimed.id}`,
     });
-    await store.settle(claimed.id, input.chatId, input.userId, "completed");
-    return { status: "completed", output };
+    const settled = await store.settle(claimed.id, input.chatId, input.userId, "completed");
+    return settled ? { status: "completed", output } : { status: "failed" };
   } catch {
     await store.settle(claimed.id, input.chatId, input.userId, "failed");
     return { status: "failed" };
