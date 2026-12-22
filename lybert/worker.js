@@ -51,6 +51,8 @@ async function handleTelegram(request, env) {
 
   const profile = {
     chat_id: chatId,
+    user_id: message.from?.id != null ? String(message.from.id) : "",
+    chat_type: message.chat?.type || "",
     username: message.from?.username || null,
     first_name: message.from?.first_name || null,
     last_name: message.from?.last_name || null
@@ -76,6 +78,22 @@ async function handleTelegram(request, env) {
       result = await callFunction({ action: "start", ...profile, update_id: updateId });
     } else if (text === "/new") {
       result = await callFunction({ action: "new", ...profile, update_id: updateId });
+    } else if (/^\\/approve(?:@\\w+)?(?:\\s+|$)/i.test(text)) {
+      const match = text.match(/^\\/approve(?:@\\w+)?\\s+([A-Za-z0-9_-]{8,64})$/i);
+      result = await callFunction({
+        action: match ? "approve_agent_action" : "approval_usage",
+        ...profile,
+        update_id: updateId,
+        approval_id: match?.[1] || null
+      });
+    } else if (/^\\/reject(?:@\\w+)?(?:\\s+|$)/i.test(text)) {
+      const match = text.match(/^\\/reject(?:@\\w+)?\\s+([A-Za-z0-9_-]{8,64})$/i);
+      result = await callFunction({
+        action: match ? "reject_agent_action" : "approval_usage",
+        ...profile,
+        update_id: updateId,
+        approval_id: match?.[1] || null
+      });
     } else if (text.startsWith("/agent ")) {
       const task = text.slice(7).trim();
       if (!task) {
@@ -107,6 +125,18 @@ async function handleTelegram(request, env) {
             text: details
               ? execution.summary + "\n\n" + details
               : "Проверил, но подходящих результатов не нашёл."
+          };
+        } else if (
+          agent?.status === "executed" &&
+          execution?.status === "awaiting_approval" &&
+          typeof agent.approval?.id === "string"
+        ) {
+          result = {
+            text: "Перед сохранением нужно твоё подтверждение.\\n" +
+              agent.approval.summary + "\\n\\n" +
+              "/approve " + agent.approval.id + " — подтвердить\\n" +
+              "/reject " + agent.approval.id + " — отменить\\n" +
+              "Запрос действует 10 минут."
           };
         } else if (agent?.status === "rejected") {
           result = { text: "Не удалось безопасно составить план для этой задачи. Попробуй сформулировать запрос точнее." };
