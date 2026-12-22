@@ -113,6 +113,24 @@ export async function approveAndExecute(
   });
   if (!claimed) return { status: "unavailable" };
 
+  // Verify the exact persisted action snapshot again after the atomic claim.
+  const claimedHash = await hashApprovalPayload({
+    chatId: claimed.chatId,
+    userId: claimed.userId,
+    tool: claimed.tool,
+    input: claimed.input,
+  });
+  if (
+    claimed.id !== request.id ||
+    claimed.chatId !== input.chatId ||
+    claimed.status !== "executing" ||
+    claimedHash !== claimed.planHash ||
+    claimedHash !== request.planHash
+  ) {
+    await store.settle(request.id, "failed");
+    return { status: "failed" };
+  }
+
   const tool = tools.find((candidate) => candidate.name === claimed.tool && candidate.risk === "write");
   if (!tool) {
     await store.settle(claimed.id, "failed");
