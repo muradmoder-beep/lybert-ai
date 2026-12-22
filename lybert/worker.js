@@ -163,7 +163,7 @@ async function handleTelegram(request, env) {
           if (!download.ok) throw new Error("Не удалось скачать один из документов.");
           const bytes = new Uint8Array(await download.arrayBuffer());
           totalBytes += bytes.length;
-          if (bytes.length > 5 * 1024 * 1024 || totalBytes > 5 * 1024 * 1024) throw new Error("Общий размер документов для сравнения не должен превышать 4 МБ.");
+          if (bytes.length > 4 * 1024 * 1024 || totalBytes > 4 * 1024 * 1024) throw new Error("Общий размер документов для сравнения не должен превышать 4 МБ.");
           let binary = "";
           for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
           documents.push({ id: item.id, file_name: item.file_name, mime_type: item.mime_type, file_base64: btoa(binary) });
