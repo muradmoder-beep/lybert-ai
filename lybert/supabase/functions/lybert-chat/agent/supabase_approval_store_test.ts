@@ -116,3 +116,26 @@ Deno.test("Supabase approval adapter maps reject RPC results to a closed status 
   });
   assertEquals(await store.reject({ id: sample.id, chatId: sample.chatId, now: sample.expiresAt }), "expired");
 });
+
+
+Deno.test("Supabase approval adapter treats only unique conflicts as duplicate IDs", async () => {
+  const duplicateStore = createSupabaseApprovalStore({
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "server-secret",
+    fetcher: async () => new Response("duplicate", { status: 409 }),
+  });
+  assertEquals(await duplicateStore.insert(sample), false);
+
+  const unavailableStore = createSupabaseApprovalStore({
+    supabaseUrl: "https://example.supabase.co",
+    serviceRoleKey: "server-secret",
+    fetcher: async () => new Response("unavailable", { status: 503 }),
+  });
+  let propagated = false;
+  try {
+    await unavailableStore.insert(sample);
+  } catch {
+    propagated = true;
+  }
+  assertEquals(propagated, true);
+});
