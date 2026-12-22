@@ -105,6 +105,7 @@ Deno.serve(async (req: Request) => {
 
       const telegramUserId = String(body?.user_id ?? "");
       const chatType = String(body?.chat_type ?? "");
+      const activeUpdateId = Number.isSafeInteger(Number(body?.update_id)) ? Number(body.update_id) : null;
       const ensureTelegramProfile = async () => await db("telegram_profiles?on_conflict=chat_id", {
         method: "POST",
         headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
@@ -177,9 +178,11 @@ Deno.serve(async (req: Request) => {
           const conversationCount = Array.isArray(deletedConversations) ? deletedConversations.length : 0;
           const keepUpdateId = Number(input.keepUpdateId);
           if (!Number.isSafeInteger(keepUpdateId)) throw new Error("Missing history-clear update guard.");
+          const preservedUpdateIds = [keepUpdateId, activeUpdateId]
+            .filter((value): value is number => Number.isSafeInteger(value));
           const updateQuery = new URLSearchParams({
             chat_id: `eq.${chatId}`,
-            update_id: `neq.${keepUpdateId}`,
+            update_id: `not.in.(${preservedUpdateIds.join(",")})`,
             select: "update_id"
           });
           const deletedUpdates = await db(`telegram_updates?${updateQuery.toString()}`, {
