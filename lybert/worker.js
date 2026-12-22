@@ -78,24 +78,24 @@ async function handleTelegram(request, env) {
       result = await callFunction({ action: "start", ...profile, update_id: updateId });
     } else if (text === "/new") {
       result = await callFunction({ action: "new", ...profile, update_id: updateId });
-    } else if (/^\\/approve(?:@\\w+)?(?:\\s+|$)/i.test(text)) {
-      const match = text.match(/^\\/approve(?:@\\w+)?\\s+([A-Za-z0-9_-]{8,64})$/i);
+    } else if (/^\/approve(?:@\w+)?(?:\s+|$)/i.test(text)) {
+      const match = text.match(/^\/approve(?:@\w+)?\s+([A-Za-z0-9_-]{8,64})$/i);
       result = await callFunction({
         action: match ? "approve_agent_action" : "approval_usage",
         ...profile,
         update_id: updateId,
         approval_id: match?.[1] || null
       });
-    } else if (/^\\/reject(?:@\\w+)?(?:\\s+|$)/i.test(text)) {
-      const match = text.match(/^\\/reject(?:@\\w+)?\\s+([A-Za-z0-9_-]{8,64})$/i);
+    } else if (/^\/reject(?:@\w+)?(?:\s+|$)/i.test(text)) {
+      const match = text.match(/^\/reject(?:@\w+)?\s+([A-Za-z0-9_-]{8,64})$/i);
       result = await callFunction({
         action: match ? "reject_agent_action" : "approval_usage",
         ...profile,
         update_id: updateId,
         approval_id: match?.[1] || null
       });
-    } else if (/^\\/agent(?:@\\w+)?(?:\\s+|$)/i.test(text)) {
-      const task = text.replace(/^\\/agent(?:@\\w+)?\\s*/i, "").trim();
+    } else if (/^\/agent(?:@\w+)?(?:\s+|$)/i.test(text)) {
+      const task = text.replace(/^\/agent(?:@\w+)?\s*/i, "").trim();
       if (!task) {
         result = { text: "Напиши задачу после команды. Например: /agent найди в моей памяти предпочтения по ответам" };
       } else {
@@ -133,11 +133,11 @@ async function handleTelegram(request, env) {
         ) {
           result = {
             text: "Перед сохранением нужно твоё подтверждение.\\n\\n" +
-              "Текст: " + String(agent.approval.preview?.content || "").slice(0, 1000) + "\\n" +
-              "Категория: " + String(agent.approval.preview?.category || "general") + "\\n" +
-              "Важность: " + String(agent.approval.preview?.importance || 3) + "\\n\\n" +
-              "/approve " + agent.approval.id + " — подтвердить\\n" +
-              "/reject " + agent.approval.id + " — отменить\\n" +
+              "Текст: " + String(agent.approval.preview?.content || "").slice(0, 1000) + "\n" +
+              "Категория: " + String(agent.approval.preview?.category || "general") + "\n" +
+              "Важность: " + String(agent.approval.preview?.importance || 3) + "\n\n" +
+              "/approve " + agent.approval.id + " — подтвердить\n" +
+              "/reject " + agent.approval.id + " — отменить\n" +
               "Запрос действует 10 минут."
           };
         } else if (agent?.status === "rejected") {
@@ -157,7 +157,7 @@ async function handleTelegram(request, env) {
     const answer = String(result?.text || result?.error || "Не получилось получить ответ. Попробуй ещё раз.").slice(0, 4000);
     // Agent results are produced in the Worker branch, so persist their reply
     // through the same idempotency RPC before sending it to Telegram.
-    if (/^\\/agent(?:@\\w+)?(?:\\s+|$)/i.test(text)) {
+    if (/^\/agent(?:@\w+)?(?:\s+|$)/i.test(text)) {
       const completed = await callFunction({
         action: "complete_update",
         chat_id: chatId,
