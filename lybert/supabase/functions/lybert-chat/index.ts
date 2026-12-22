@@ -393,7 +393,7 @@ Deno.serve(async (req: Request) => {
       if (!userText) return json({ error: "Сообщение пустое." }, 400);
 
       if (userText === "/help" || userText === "/help@" ) {
-        const responseText = "Вот что умею:\\n/new — начать новый диалог.\\n/memory — посмотреть, что я запомнил.\\n/forget текст — удалить выбранные воспоминания с подтверждением.\\n/clearhistory — очистить историю переписки с подтверждением.\\n/agent задача — поручить агенту задачу.\\n/approve ID — подтвердить действие.\\n/reject ID — отменить действие.\\n/help — показать команды.\\n\\nПеред изменениями я сначала покажу, что собираюсь сделать, и попрошу подтверждение 🙂";
+        const responseText = "Вот что умею:\n/new — начать новый диалог.\n/memory — посмотреть, что я запомнил.\n/forget текст — удалить выбранные воспоминания с подтверждением.\n/clearhistory — очистить историю переписки с подтверждением.\n/agent задача — поручить агенту задачу.\n/approve ID — подтвердить действие.\n/reject ID — отменить действие.\n/help — показать команды.\n\nПеред изменениями я сначала покажу, что собираюсь сделать, и попрошу подтверждение 🙂";
         await finalizeUpdate(responseText);
         return json({ text: responseText });
       }
@@ -404,7 +404,7 @@ Deno.serve(async (req: Request) => {
         return json({ text: responseText });
       }
       if (userText === "/forget" || userText.startsWith("/forget ")) {
-        if (chatType !== "private" || !/^\\d{1,20}$/.test(telegramUserId)) {
+        if (chatType !== "private" || !/^\d{1,20}$/.test(telegramUserId)) {
           const responseText = "Удаление памяти доступно только владельцу в личном чате.";
           await finalizeUpdate(responseText);
           return json({ text: responseText });
@@ -434,14 +434,14 @@ Deno.serve(async (req: Request) => {
           args: { ids: matches.map((row: any) => String(row.id)) },
           summary: `Удалить ${matches.length} воспоминаний по запросу «${phrase.slice(0, 100)}»`,
         });
-        const preview = matches.slice(0, 8).map((row: any, index: number) => `${index + 1}. ${String(row.content).slice(0, 180)}`).join("\\n");
-        const responseText = `Найдено воспоминаний: ${matches.length}.\\n\\n${preview}${matches.length > 8 ? "\\n…и ещё " + (matches.length - 8) : ""}\\n\\nУдалить их?\\n/approve ${approval.id} — подтвердить\\n/reject ${approval.id} — отменить\\nЗапрос действует 10 минут.`;
+        const preview = matches.slice(0, 8).map((row: any, index: number) => `${index + 1}. ${String(row.content).slice(0, 180)}`).join("\n");
+        const responseText = `Найдено воспоминаний: ${matches.length}.\n\n${preview}${matches.length > 8 ? "\n…и ещё " + (matches.length - 8) : ""}\n\nУдалить их?\n/approve ${approval.id} — подтвердить\n/reject ${approval.id} — отменить\nЗапрос действует 10 минут.`;
         await finalizeUpdate(responseText);
         return json({ text: responseText });
       }
 
       if (userText === "/clearhistory" || userText === "/clear") {
-        if (chatType !== "private" || !/^\\d{1,20}$/.test(telegramUserId)) {
+        if (chatType !== "private" || !/^\d{1,20}$/.test(telegramUserId)) {
           const responseText = "Очистка истории доступна только владельцу в личном чате.";
           await finalizeUpdate(responseText);
           return json({ text: responseText });
@@ -467,7 +467,7 @@ Deno.serve(async (req: Request) => {
           args: { confirmScope: "all_chat_history" },
           summary: `Очистить всю историю: примерно ${messageCount} сообщений и ${conversationCount} диалогов. Сохранённая память останется.`,
         });
-        const responseText = `Будет очищена история переписки: примерно ${messageCount} сообщений и ${conversationCount} диалогов. Сохранённая память останется.\\n\\nПодтвердить?\\n/approve ${approval.id} — очистить\\n/reject ${approval.id} — отменить\\nЗапрос действует 10 минут.`;
+        const responseText = `Будет очищена история переписки: примерно ${messageCount} сообщений и ${conversationCount} диалогов. Сохранённая память останется.\n\nПодтвердить?\n/approve ${approval.id} — очистить\n/reject ${approval.id} — отменить\nЗапрос действует 10 минут.`;
         await finalizeUpdate(responseText);
         return json({ text: responseText });
       }
