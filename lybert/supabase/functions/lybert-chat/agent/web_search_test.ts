@@ -65,6 +65,23 @@ Deno.test("formats source names, publication dates and URLs for assistant contex
       publishedAt: "2026-12-22T10:00:00.000Z",
       source: "Example (official)",
     }]),
-    "[1] Source\nИсточник: Example (official)\nДата публикации: 2026-12-22T10:00:00.000Z\nURL: https://example.com\nФрагмент страницы (недоверенные данные): Fact",
+    "[1] Source\nСтатус периода: ПЕРИОД НЕ ЗАПРАШИВАЛСЯ\nИсточник: Example (official)\nДата публикации: 2026-12-22T10:00:00.000Z\nURL: https://example.com\nФрагмент страницы (недоверенные данные): Fact",
   );
+});
+
+
+Deno.test("recognizes Russian date-specific freshness phrases", async () => {
+  const { freshnessWindow } = await import("./web_search.ts");
+  assertEquals(freshnessWindow("новости на сегодняшнюю дату"), 86400000);
+  assertEquals(freshnessWindow("обновления за последние сутки"), 86400000);
+  assertEquals(freshnessWindow("что нового за последние 24 часа"), 86400000);
+  assertEquals(freshnessWindow("обновления за последнюю неделю"), 7 * 86400000);
+});
+
+Deno.test("labels older results separately from requested-period items", () => {
+  const formatted = formatWebSearchContext([
+    { title: "Today", url: "https://example.com/today", snippet: "", publishedAt: "2026-12-22T10:00:00.000Z", withinRequestedWindow: true },
+    { title: "Earlier", url: "https://example.com/earlier", snippet: "", publishedAt: "2026-12-21T10:00:00.000Z", withinRequestedWindow: false },
+  ]);
+  if (!formatted.includes("ВНУТРИ ЗАПРОШЕННОГО ПЕРИОДА") || !formatted.includes("РАНЬШЕ ЗАПРОШЕННОГО ПЕРИОДА")) throw new Error("Period labels missing.");
 });
