@@ -31,6 +31,18 @@ function resolveResultUrl(href: string): string | null {
       const target = parsed.searchParams.get("uddg");
       if (target) return resolveResultUrl(target);
     }
+    // Bing wraps organic destinations in /ck/a?u=a1<base64url>.
+    if ((parsed.hostname === "www.bing.com" || parsed.hostname === "bing.com") && parsed.pathname === "/ck/a") {
+      const wrapped = parsed.searchParams.get("u") || "";
+      if (wrapped.startsWith("a1")) {
+        try {
+          const encoded = wrapped.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+          const decoded = atob(encoded);
+          if (/^https?:\/\//i.test(decoded)) return resolveResultUrl(decoded);
+        } catch { /* malformed redirect: reject it below */ }
+      }
+      return null;
+    }
     return /^https?:$/.test(parsed.protocol) && !isDuckDuckGo ? parsed.toString() : null;
   } catch {
     return null;
@@ -73,6 +85,33 @@ export function parseBingResults(html: string, limit = 5): WebSearchResult[] {
     if (results.length >= Math.max(1, Math.min(8, limit))) break;
   }
   return results;
+}
+
+const SEARCH_STOP_WORDS = new Set([
+  "найди", "найти", "актуальные", "актуальный", "последние", "последний", "проверь", "проверить",
+  "сравни", "сравнить", "вариант", "варианта", "варианты", "для", "в", "на", "и", "или", "их",
+  "the", "and", "for", "with", "latest", "current", "compare", "check", "find", "best",
+]);
+
+function normalizeSearchText(value: string): string {
+  return value.toLowerCase().replace(/ё/g, "е").replace(/[^a-z0-9а-я]+/gi, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Reject provider noise instead of presenting unrelated pages as successful search results. */
+export function isRelevantSearchResult(query: string, result: Pick<WebSearchResult, "title" | "snippet" | "url">): boolean {
+  const normalizedQuery = normalizeSearchText(query);
+  const haystack = normalizeSearchText(`${result.title} ${result.snippet} ${result.url}`);
+  const queryTerms = normalizedQuery.split(" ").filter((term) => term.length >= 3 && !SEARCH_STOP_WORDS.has(term));
+  const matchedTerms = queryTerms.filter((term) => haystack.includes(term));
+  const wantsAiModels = /(?:ии модел|искусственн\w* интеллект|нейросет|\bai models?\b|\bllm\b|language models?)/i.test(query);
+  if (wantsAiModels) {
+    const modelMatch = /(?:\bai\b|\bllm\b|language model|model|модел|нейросет|chatgpt|gemini|claude|mistral|deepseek|qwen|llama)/i.test(haystack);
+    const secondaryMatch = /(?:free|gratis|kostenlos|бесплат|open source|telegram|телеграм|\bbot\b|бот|limit|quota|rate limit|pricing|usage|ограничен|лимит|тариф)/i.test(haystack);
+    return modelMatch && secondaryMatch;
+  }
+  if (queryTerms.length === 0) return true;
+  const threshold = queryTerms.length === 1 ? 1 : 2;
+  return matchedTerms.length >= threshold;
 }
 
 type FeedConfig = { url: string; label: string };
@@ -235,7 +274,10 @@ export async function searchWeb(
   }
 
   const settled = await Promise.allSettled(requests);
-  const results = settled.flatMap((item) => item.status === "fulfilled" ? item.value : []);
+  const providerResults = settled.flatMap((item) => item.status === "fulfilled" ? item.value : []);
+  // Provider result counts are not enough: a challenge page, redirect wrapper,
+  // or localized search glitch can contain unrelated organic cards.
+  const results = providerResults.filter((item) => isRelevantSearchResult(boundedQuery, item));
   if (!results.length && settled.every((item) => item.status === "rejected")) {
     throw new Error("Web search sources are temporarily unavailable.");
   }
