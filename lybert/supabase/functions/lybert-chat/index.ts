@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createSupabaseTelegramMemorySearchTool } from "./agent/memory_tools.ts";
+import { createSupabaseMemorySearchBackend, createSupabaseTelegramMemorySearchTool } from "./agent/memory_tools.ts";
 import { runAgentTask } from "./agent/planner.ts";
 import { createWebSearchTool, formatWebSearchContext, searchWeb } from "./agent/web_search.ts";
 import { buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, sanitizeConversationSummary, shouldRefreshConversationSummary } from "./agent/conversation_context.ts";
@@ -270,11 +270,12 @@ Deno.serve(async (req: Request) => {
         }
       } catch (_) { /* Memory extraction must never prevent a normal answer. */ }
 
-      const [history, memories, conversationRows] = await Promise.all([
+      const [history, relevantMemories, conversationRows] = await Promise.all([
         db(`telegram_messages?conversation_id=eq.${conversation.id}&select=role,content,created_at&order=created_at.desc&limit=20`),
-        db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=25`),
+        createSupabaseMemorySearchBackend({ supabaseUrl, serviceRoleKey: serviceKey })(String(chatId), userText, 8).catch(async () => await db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=8`)),
         db(`telegram_conversations?id=eq.${conversation.id}&chat_id=eq.${chatId}&select=memory_summary,summarized_through&limit=1`)
       ]);
+      const memories = relevantMemories?.length ? relevantMemories : await db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=5`);
       const contents = buildConversationContents(history || []);
       let conversationSummary = String(conversationRows?.[0]?.memory_summary || "").slice(0, 2400);
       const summaryCursor = conversationRows?.[0]?.summarized_through || null;
