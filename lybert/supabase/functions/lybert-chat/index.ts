@@ -152,7 +152,7 @@ Deno.serve(async (req: Request) => {
       if (body.action === "agent_task") {
         // The agent command is private-chat only; approval ownership is tied to
         // the actual Telegram sender, not merely the chat.
-        if (chatType !== "private" || !/^\\d{1,20}$/.test(telegramUserId)) {
+        if (chatType !== "private" || !/^\d{1,20}$/.test(telegramUserId)) {
           return json({ error: "Команды агента доступны только в личном чате." }, 403);
         }
         if (!apiKey) return json({ error: "Agent planner is unavailable." }, 503);
@@ -251,7 +251,7 @@ Deno.serve(async (req: Request) => {
       }
 
       if (body.action === "approve_agent_action" || body.action === "reject_agent_action") {
-        if (chatType !== "private" || !/^\\d{1,20}$/.test(telegramUserId)) {
+        if (chatType !== "private" || !/^\d{1,20}$/.test(telegramUserId)) {
           return json({ error: "Подтверждения доступны только владельцу в личном чате." }, 403);
         }
         const approvalId = String(body.approval_id ?? "");
