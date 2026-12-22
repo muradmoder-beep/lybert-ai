@@ -239,7 +239,8 @@ export default {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
       try {
         return await handleTelegram(request, env);
-      } catch {
+      } catch (error) {
+        console.error("LYBERT webhook handler failed:", error?.message || String(error));
         return new Response("Webhook processing failed", { status: 500 });
       }
     }
