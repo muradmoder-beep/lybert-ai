@@ -58,14 +58,14 @@ export function parseDuckDuckGoResults(html: string, limit = 5): WebSearchResult
 /** Keyless Bing HTML fallback for cases where DuckDuckGo returns a challenge or empty markup. */
 export function parseBingResults(html: string, limit = 5): WebSearchResult[] {
   const results: WebSearchResult[] = [];
-  const blocks = html.match(/<li\\b(?=[^>]*class=["'][^"']*\\bb_algo\\b)[^>]*>[\\s\\S]*?<\\/li>/gi) || [];
+  const blocks = html.match(/<li\b(?=[^>]*class=["'][^"']*\bb_algo\b)[^>]*>[\s\S]*?<\/li>/gi) || [];
   for (const block of blocks) {
-    const match = block.match(/<h2\\b[^>]*>\\s*<a\\b[^>]*href=["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/i);
+    const match = block.match(/<h2\b[^>]*>\s*<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
     if (!match) continue;
     const url = resolveResultUrl(match[1]);
     const title = cleanText(match[2]).slice(0, 180);
     if (!url || !title) continue;
-    const snippetMatch = block.match(/<p\\b[^>]*>([\\s\\S]*?)<\\/p>/i);
+    const snippetMatch = block.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i);
     const snippet = cleanText(snippetMatch?.[1] || "").slice(0, 500);
     if (!results.some((item) => item.url === url)) {
       results.push({ title, url, snippet, source: new URL(url).hostname });
