@@ -175,7 +175,19 @@ Deno.serve(async (req: Request) => {
           });
           const messageCount = Array.isArray(deletedMessages) ? deletedMessages.length : 0;
           const conversationCount = Array.isArray(deletedConversations) ? deletedConversations.length : 0;
-          return { message: `История очищена. Удалено сообщений: ${messageCount}, диалогов: ${conversationCount}. Сохранённая память оставлена без изменений.` };
+          const keepUpdateId = Number(input.keepUpdateId);
+          if (!Number.isSafeInteger(keepUpdateId)) throw new Error("Missing history-clear update guard.");
+          const updateQuery = new URLSearchParams({
+            chat_id: `eq.${chatId}`,
+            update_id: `neq.${keepUpdateId}`,
+            select: "update_id"
+          });
+          const deletedUpdates = await db(`telegram_updates?${updateQuery.toString()}`, {
+            method: "DELETE",
+            headers: { Prefer: "return=representation" }
+          });
+          const updateCount = Array.isArray(deletedUpdates) ? deletedUpdates.length : 0;
+          return { message: `История очищена. Удалено сообщений: ${messageCount}, диалогов: ${conversationCount}, записей истории запросов: ${updateCount}. Сохранённая память оставлена без изменений.` };
         }
       };
       const memoryWriteRegistration: AgentToolRegistration = {
@@ -464,7 +476,7 @@ Deno.serve(async (req: Request) => {
           userId: telegramUserId,
           tool: "history.clear",
           toolRisk: "write",
-          args: { confirmScope: "all_chat_history" },
+          args: { confirmScope: "all_chat_history", keepUpdateId: updateId },
           summary: `Очистить всю историю: примерно ${messageCount} сообщений и ${conversationCount} диалогов. Сохранённая память останется.`,
         });
         const responseText = `Будет очищена история переписки: примерно ${messageCount} сообщений и ${conversationCount} диалогов. Сохранённая память останется.\n\nПодтвердить?\n/approve ${approval.id} — очистить\n/reject ${approval.id} — отменить\nЗапрос действует 10 минут.`;
