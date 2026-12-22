@@ -330,7 +330,7 @@ Deno.serve(async (req: Request) => {
           const results = await searchWeb(userText, 5);
           searchContext = formatWebSearchContext(results);
         } catch {
-          searchContext = "";
+          searchContext = "Веб-поиск сейчас недоступен. Не утверждай, что проверил актуальные источники; предупреди пользователя, что свежие данные проверить не удалось.";
         }
       }
       const searchInstructions = searchContext
