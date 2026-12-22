@@ -132,8 +132,10 @@ async function handleTelegram(request, env) {
           typeof agent.approval?.id === "string"
         ) {
           result = {
-            text: "Перед сохранением нужно твоё подтверждение.\\n" +
-              agent.approval.summary + "\\n\\n" +
+            text: "Перед сохранением нужно твоё подтверждение.\\n\\n" +
+              "Текст: " + String(agent.approval.preview?.content || "").slice(0, 1000) + "\\n" +
+              "Категория: " + String(agent.approval.preview?.category || "general") + "\\n" +
+              "Важность: " + String(agent.approval.preview?.importance || 3) + "\\n\\n" +
               "/approve " + agent.approval.id + " — подтвердить\\n" +
               "/reject " + agent.approval.id + " — отменить\\n" +
               "Запрос действует 10 минут."
