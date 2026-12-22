@@ -1,7 +1,6 @@
 // Setup credential is stored only as a Cloudflare Worker secret.
 
 const SUPABASE_FUNCTION = "https://hglvrvfffgjnffiwtidv.supabase.co/functions/v1/lybert-chat";
-let commandMenuConfigured = false;
 
 async function webhookSecret(token) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
@@ -27,7 +26,16 @@ async function handleTelegram(request, env) {
   if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== expectedSecret) {
     return new Response("Unauthorized", { status: 401 });
   }
-  if (!commandMenuConfigured) {
+
+
+  const update = await request.json();
+  const message = update?.message;
+  const chatId = message?.chat?.id;
+  const text = message?.text?.trim() || (message?.document ? "[document]" : "");
+  const updateId = Number(update?.update_id);
+  if (!chatId || !text) return new Response("ok");
+  if (!Number.isSafeInteger(updateId)) return new Response("Invalid Telegram update", { status: 400 });
+  if (text === "/start" || text === "/help") {
     try {
       await telegram(token, "setMyCommands", { commands: [
         { command: "start", description: "Начать общение с LYBERT" },
@@ -41,19 +49,10 @@ async function handleTelegram(request, env) {
         { command: "approve", description: "Подтвердить действие" },
         { command: "reject", description: "Отменить действие" }
       ] });
-      commandMenuConfigured = true;
     } catch (error) {
       console.warn("LYBERT command menu update failed:", error?.message || String(error));
     }
   }
-
-  const update = await request.json();
-  const message = update?.message;
-  const chatId = message?.chat?.id;
-  const text = message?.text?.trim() || (message?.document ? "[document]" : "");
-  const updateId = Number(update?.update_id);
-  if (!chatId || !text) return new Response("ok");
-  if (!Number.isSafeInteger(updateId)) return new Response("Invalid Telegram update", { status: 400 });
 
   const callFunction = async (payload) => {
     const response = await fetch(SUPABASE_FUNCTION, {
