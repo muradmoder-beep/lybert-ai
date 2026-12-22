@@ -280,11 +280,11 @@ Deno.serve(async (req: Request) => {
         const oldestRecent = history[history.length - 1];
         if (oldestRecent?.created_at) {
           try {
-            const cursorFilter = summaryCursor
-              ? `created_at=gt.${encodeURIComponent(summaryCursor)}&`
-              : "";
+            const timeFilter = summaryCursor
+              ? `and=(created_at.gt.${encodeURIComponent(summaryCursor)},created_at.lt.${encodeURIComponent(oldestRecent.created_at)})&`
+              : `created_at=lt.${encodeURIComponent(oldestRecent.created_at)}&`;
             const olderMessages = await db(
-              `telegram_messages?conversation_id=eq.${conversation.id}&${cursorFilter}created_at=lt.${encodeURIComponent(oldestRecent.created_at)}&select=role,content,created_at&order=created_at.asc&limit=40`
+              `telegram_messages?conversation_id=eq.${conversation.id}&${timeFilter}select=role,content,created_at&order=created_at.asc&limit=40`
             );
             if (shouldRefreshConversationSummary(olderMessages?.length || 0)) {
               const summaryText = await gemini(
