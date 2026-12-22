@@ -1,5 +1,5 @@
 import { createSupabaseMemorySearchBackend } from "./memory_tools.ts";
-import { buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, sanitizeConversationSummary, shouldRefreshConversationSummary } from "./conversation_context.ts";
+import { buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, LYBERT_SELF_MODEL, sanitizeConversationSummary, shouldRefreshConversationSummary } from "./conversation_context.ts";
 
 Deno.test("conversation history is restored to chronological order", () => {
   const messages = buildConversationContents([
@@ -22,6 +22,24 @@ Deno.test("conversation history is bounded and keeps the newest user turn", () =
   const total = messages.reduce((sum, item) => sum + item.parts[0].text.length, 0);
   if (total > 18_000) throw new Error("History exceeded total character budget");
   if (messages[messages.length - 1]?.parts[0].text !== "последний вопрос") throw new Error("Latest user turn must be preserved");
+});
+
+Deno.test("LYBERT self-model distinguishes deployed capabilities from plans and human consciousness", () => {
+  const prompt = buildConversationSystemPrompt();
+  const requiredFacts = [
+    "ПАСПОРТ LYBERT AI",
+    "долговременная память пользователя",
+    "веб-поиск",
+    "команда /agent",
+    "предварительного подтверждения пользователя",
+    "не обладаешь доказанным сознанием",
+    "самостоятельной отправки сообщений или звонков",
+    "Никогда не выдавай план за реализованную функцию",
+  ];
+  for (const fact of requiredFacts) {
+    if (!prompt.includes(fact)) throw new Error("Missing self-model fact: " + fact);
+  }
+  if (!LYBERT_SELF_MODEL.includes("ЧЕГО ПОКА НЕТ")) throw new Error("Missing capability limitations");
 });
 
 Deno.test("system prompt resolves short confirmations and avoids repeated questions", () => {
