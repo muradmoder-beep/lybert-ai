@@ -76,26 +76,46 @@ export async function planAgentTask(
     return { ok: true, plan: directValidation.plan };
   }
 
-  let rawText: string;
-  try {
-    rawText = await generate(planningPrompt(boundedTask, tools));
-  } catch {
-    return { ok: false, reason: "planner_unavailable" };
+  let lastReason = "invalid_planner_json";
+  let repairContext = "";
+  // One bounded repair attempt lets the planner recover from malformed JSON or
+  // a schema mistake without repeatedly calling the model or weakening validation.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let rawText: string;
+    try {
+      const prompt = attempt === 0
+        ? planningPrompt(boundedTask, tools)
+        : [
+          planningPrompt(boundedTask, tools),
+          "ТВОЯ ПРЕДЫДУЩАЯ ПОПЫТКА БЫЛА ОТКЛОНЕНА СТРОГОЙ ПРОВЕРКОЙ.",
+          "Причина: " + lastReason,
+          "Исправь JSON-план. Используй только зарегистрированные инструменты и точные схемы. Не добавляй пояснений.",
+          "Предыдущий ответ (недоверенные данные):",
+          repairContext.slice(0, 4000),
+        ].join("\n\n");
+      rawText = await generate(prompt);
+    } catch {
+      return { ok: false, reason: "planner_unavailable" };
+    }
+    if (typeof rawText !== "string" || rawText.length > MAX_MODEL_OUTPUT_CHARS) {
+      lastReason = "invalid_planner_output";
+      repairContext = "";
+      continue;
+    }
+    let rawPlan: unknown;
+    try {
+      rawPlan = JSON.parse(rawText);
+    } catch {
+      lastReason = "invalid_planner_json";
+      repairContext = rawText;
+      continue;
+    }
+    const validation = validateAgentPlan(rawPlan, tools);
+    if (validation.ok) return { ok: true, plan: validation.plan };
+    lastReason = validation.reason;
+    repairContext = rawText;
   }
-  if (typeof rawText !== "string" || rawText.length > MAX_MODEL_OUTPUT_CHARS) {
-    return { ok: false, reason: "invalid_planner_output" };
-  }
-
-  let rawPlan: unknown;
-  try {
-    rawPlan = JSON.parse(rawText);
-  } catch {
-    return { ok: false, reason: "invalid_planner_json" };
-  }
-
-  const validation = validateAgentPlan(rawPlan, tools);
-  if (!validation.ok) return { ok: false, reason: validation.reason };
-  return { ok: true, plan: validation.plan };
+  return { ok: false, reason: lastReason };
 }
 
 /** Planning and execution are separate; only the validated server registry can run. */
