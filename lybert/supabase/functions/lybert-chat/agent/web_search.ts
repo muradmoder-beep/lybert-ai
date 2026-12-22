@@ -17,11 +17,12 @@ function cleanText(value: string): string {
 function resolveResultUrl(href: string): string | null {
   try {
     const parsed = new URL(decodeHtml(href), "https://duckduckgo.com");
-    if (parsed.hostname.endsWith("duckduckgo.com") && parsed.pathname === "/l/") {
+    const isDuckDuckGo = parsed.hostname === "duckduckgo.com" || parsed.hostname.endsWith(".duckduckgo.com");
+    if (isDuckDuckGo && parsed.pathname === "/l/") {
       const target = parsed.searchParams.get("uddg");
       if (target) return resolveResultUrl(target);
     }
-    return /^https?:$/.test(parsed.protocol) && !parsed.hostname.endsWith("duckduckgo.com")
+    return /^https?:$/.test(parsed.protocol) && !isDuckDuckGo
       ? parsed.toString()
       : null;
   } catch {
