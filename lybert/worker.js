@@ -110,6 +110,15 @@ async function handleTelegram(request, env) {
         if (agent?.status === "executed" && execution?.status === "completed") {
           const successfulSteps = execution.steps?.filter((step) => step.status === "success") || [];
           const details = successfulSteps.flatMap((step) => {
+            if (step.stepId && step.output && !Array.isArray(step.output) && typeof step.output === "object") {
+              const page = step.output;
+              if (typeof page.text === "string") {
+                const pageText = page.text.trim().slice(0, 3500);
+                return pageText
+                  ? ["Содержимое страницы (" + String(page.url || "веб-страница") + "):\n\n" + pageText]
+                  : [];
+              }
+            }
             if (step.stepId && step.output && Array.isArray(step.output)) {
               return step.output.flatMap((item) => {
                 if (typeof item?.content === "string") return ["• " + item.content];
