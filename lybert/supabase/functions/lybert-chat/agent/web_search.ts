@@ -282,14 +282,12 @@ const WEB_FETCH_SCHEMA = {
 function validatePublicWebUrl(raw: string): URL {
   let url: URL;
   try { url = new URL(raw); } catch { throw new Error("Invalid URL."); }
-  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
-  const isIpLiteral = /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host) || host.includes(":");
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const isIpLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":");
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
       (url.port && !["80", "443"].includes(url.port)) ||
-      !host.includes(".") || isIpLiteral || !/^[a-z0-9.-]+$/.test(host) || host === "localhost" || host.endsWith(".localhost") ||
-      host.endsWith(".local") || host.endsWith(".internal") ||
-      /^(?:127\\.|10\\.|192\\.168\\.|169\\.254\\.|0\\.|172\\.(?:1[6-9]|2[0-9]|3[01])\\.)/.test(host) ||
-      host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) {
+      !host.includes(".") || isIpLiteral || !/^[a-z0-9.-]+$/.test(host) || host === "localhost" ||
+      host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
     throw new Error("Only public HTTP(S) web pages are supported.");
   }
   url.hash = "";
@@ -299,12 +297,12 @@ function validatePublicWebUrl(raw: string): URL {
 /** Extract readable text from HTML without executing or returning active page content. */
 export function extractReadablePageText(source: string): string {
   return decodeHtml(source
-    .replace(/<!--[\\s\\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|svg|canvas|iframe|form|nav|footer|header)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>/gi, " ")
-    .replace(/<(br|\\/p|\\/div|\\/li|\\/h[1-6]|\\/tr)\\b[^>]*>/gi, "\\n")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style|noscript|svg|canvas|iframe|form|nav|footer|header)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)\b[^>]*>/gi, "\n")
     .replace(/<[^>]*>/g, " ")
-    .replace(/\\s+/g, " "))
-    .replace(/\\s+([.,!?;:])/g, "$1")
+    .replace(/\s+/g, " "))
+    .replace(/\s+([.,!?;:])/g, "$1")
     .trim()
     .slice(0, 6000);
 }
