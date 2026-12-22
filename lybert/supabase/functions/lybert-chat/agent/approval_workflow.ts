@@ -23,12 +23,12 @@ export type ApprovalRequest = {
 
 export type ApprovalStore = {
   insert(request: ApprovalRequest): Promise<boolean>;
-  get(id: string, chatId: string): Promise<ApprovalRequest | null>;
-  /** Must atomically change pending -> executing only if chat, hash and expiry match. */
-  claim(input: { id: string; chatId: string; planHash: string; now: string }): Promise<ApprovalRequest | null>;
-  /** Must only settle a request currently in executing state. */
-  settle(id: string, status: "completed" | "failed"): Promise<boolean>;
-  reject(input: { id: string; chatId: string; now: string }): Promise<"rejected" | "expired" | "unavailable">;
+  get(id: string, chatId: string, userId: string): Promise<ApprovalRequest | null>;
+  /** Must atomically change pending -> executing only if chat, user, hash and expiry match. */
+  claim(input: { id: string; chatId: string; userId: string; planHash: string; now: string }): Promise<ApprovalRequest | null>;
+  /** Must only settle a request currently in executing state and in the same chat/user scope. */
+  settle(id: string, chatId: string, userId: string, status: "completed" | "failed"): Promise<boolean>;
+  reject(input: { id: string; chatId: string; userId: string; now: string }): Promise<"rejected" | "expired" | "unavailable">;
 };
 
 export type ApprovalTool = {
@@ -92,11 +92,11 @@ export async function createApprovalRequest(
 
 export async function approveAndExecute(
   store: ApprovalStore,
-  input: { id: string; chatId: string; now?: Date },
+  input: { id: string; chatId: string; userId: string; now?: Date },
   tools: readonly ApprovalTool[],
 ): Promise<{ status: "completed" | "failed" | "unavailable" | "expired"; output?: JsonValue }> {
   const now = (input.now ?? new Date()).toISOString();
-  const request = await store.get(input.id, input.chatId);
+  const request = await store.get(input.id, input.chatId, input.userId);
   if (!request) return { status: "unavailable" };
   if (request.status !== "pending") return { status: "unavailable" };
   if (Date.parse(request.expiresAt) <= Date.parse(now)) {
@@ -108,6 +108,7 @@ export async function approveAndExecute(
   const claimed = await store.claim({
     id: request.id,
     chatId: input.chatId,
+    userId: input.userId,
     planHash: request.planHash,
     now,
   });
@@ -123,17 +124,18 @@ export async function approveAndExecute(
   if (
     claimed.id !== request.id ||
     claimed.chatId !== input.chatId ||
+    claimed.userId !== input.userId ||
     claimed.status !== "executing" ||
     claimedHash !== claimed.planHash ||
     claimedHash !== request.planHash
   ) {
-    await store.settle(request.id, "failed");
+    await store.settle(request.id, input.chatId, input.userId, "failed");
     return { status: "failed" };
   }
 
   const tool = tools.find((candidate) => candidate.name === claimed.tool && candidate.risk === "write");
   if (!tool) {
-    await store.settle(claimed.id, "failed");
+    await store.settle(claimed.id, input.chatId, input.userId, "failed");
     return { status: "failed" };
   }
 
@@ -142,7 +144,7 @@ export async function approveAndExecute(
       userId: claimed.userId,
       requestId: `approval-${claimed.id}`,
     });
-    await store.settle(claimed.id, "completed");
+    await store.settle(claimed.id, input.chatId, input.userId, "completed");
     return { status: "completed", output };
   } catch {
     await store.settle(claimed.id, "failed");
@@ -157,6 +159,7 @@ export async function rejectApproval(
   return await store.reject({
     id: input.id,
     chatId: input.chatId,
+    userId: input.userId,
     now: (input.now ?? new Date()).toISOString(),
   });
 }
