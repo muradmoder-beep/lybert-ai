@@ -195,9 +195,19 @@ Deno.serve(async (req: Request) => {
             tool: pending.tool,
             toolRisk: "write",
             args: plannedStep.input,
-            summary: result.plan.summary,
+            summary: `Сохранить в памяти: ${String(plannedStep.input.content ?? "").slice(0, 450)}`,
           });
-          return json({ agent: { ...result, approval: { id: approval.id, tool: approval.tool, summary: approval.summary, expiresAt: approval.expiresAt } } });
+          return json({ agent: { ...result, approval: {
+            id: approval.id,
+            tool: approval.tool,
+            summary: approval.summary,
+            preview: {
+              content: String(plannedStep.input.content ?? ""),
+              category: String(plannedStep.input.category ?? "general"),
+              importance: Number(plannedStep.input.importance ?? 3)
+            },
+            expiresAt: approval.expiresAt
+          } } });
         }
         return json({ agent: result });
       }
