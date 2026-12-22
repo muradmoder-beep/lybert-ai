@@ -106,11 +106,12 @@ export function createSupabaseApprovalStore(
       }
     },
 
-    async get(id, chatId) {
+    async get(id, chatId, userId) {
       const query = new URLSearchParams({
         select: "id,chat_id,user_id,tool_name,input,summary,plan_hash,status,expires_at",
         id: `eq.${id}`,
         chat_id: `eq.${chatId}`,
+        user_id: `eq.${userId}`,
         limit: "1",
       });
       const rows = await request(`telegram_agent_approvals?${query.toString()}`);
@@ -121,16 +122,18 @@ export function createSupabaseApprovalStore(
       const result = await rpc("claim_telegram_agent_approval", {
         p_approval_id: input.id,
         p_chat_id: input.chatId,
+        p_user_id: input.userId,
         p_plan_hash: input.planHash,
-        p_now: input.now,
       });
       const row = Array.isArray(result) ? result[0] : result;
       return row && typeof row === "object" ? toRequest(row as ApprovalRow) : null;
     },
 
-    async settle(id, status) {
+    async settle(id, chatId, userId, status) {
       const query = new URLSearchParams({
         id: `eq.${id}`,
+        chat_id: `eq.${chatId}`,
+        user_id: `eq.${userId}`,
         status: "eq.executing",
         select: "id",
       });
@@ -146,7 +149,7 @@ export function createSupabaseApprovalStore(
       const result = await rpc("reject_telegram_agent_approval", {
         p_approval_id: input.id,
         p_chat_id: input.chatId,
-        p_now: input.now,
+        p_user_id: input.userId,
       });
       if (result === "rejected" || result === "expired") return result;
       return "unavailable";
