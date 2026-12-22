@@ -30,7 +30,7 @@ async function handleTelegram(request, env) {
   const update = await request.json();
   const message = update?.message;
   const chatId = message?.chat?.id;
-  const text = message?.text?.trim();
+  const text = message?.text?.trim() || (message?.document ? "[document]" : "");
   const updateId = Number(update?.update_id);
   if (!chatId || !text) return new Response("ok");
   if (!Number.isSafeInteger(updateId)) return new Response("Invalid Telegram update", { status: 400 });
@@ -154,6 +154,26 @@ async function handleTelegram(request, env) {
         } else {
           result = { text: "Не получилось выполнить задачу безопасным способом." };
         }
+      }
+    } else if (message?.document) {
+      const doc = message.document;
+      const mime = String(doc.mime_type || "");
+      const name = String(doc.file_name || "document");
+      const allowed = mime === "text/plain" || mime === "application/pdf" || mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || /\.(txt|pdf|docx)$/i.test(name);
+      if (!allowed) result = { text: "Пока поддерживаю только TXT, PDF и DOCX." };
+      else if (!Number.isFinite(doc.file_size) || doc.file_size > 5 * 1024 * 1024) result = { text: "Файл слишком большой. Максимальный размер — 5 МБ." };
+      else {
+        const fileInfo = await telegram(token, "getFile", { file_id: doc.file_id });
+        const filePath = String(fileInfo?.file_path || "");
+        if (!filePath || filePath.startsWith("/") || filePath.includes("..")) throw new Error("Invalid Telegram file path");
+        const download = await fetch("https://api.telegram.org/file/bot" + token + "/" + filePath);
+        if (!download.ok) throw new Error("Не удалось скачать файл из Telegram.");
+        const bytes = new Uint8Array(await download.arrayBuffer());
+        if (bytes.length > 5 * 1024 * 1024) throw new Error("Файл превышает лимит 5 МБ.");
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+        const docResult = await callFunction({ action: "document_task", ...profile, update_id: updateId, file_name: name, mime_type: mime, file_base64: btoa(binary) });
+        result = { text: docResult?.text || docResult?.error || "Не удалось прочитать документ." };
       }
     } else {
       result = await callFunction({
