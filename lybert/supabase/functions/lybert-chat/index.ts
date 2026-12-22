@@ -190,7 +190,12 @@ Deno.serve(async (req: Request) => {
             headers: { Prefer: "return=representation" }
           });
           const updateCount = Array.isArray(deletedUpdates) ? deletedUpdates.length : 0;
-          return { message: `История очищена. Удалено сообщений: ${messageCount}, диалогов: ${conversationCount}, записей истории запросов: ${updateCount}. Сохранённая память оставлена без изменений.` };
+          const deletedPendingDocs = await db(`telegram_pending_documents?chat_id=eq.${chatId}&telegram_user_id=eq.${telegramUserId}`, {
+            method: "DELETE",
+            headers: { Prefer: "return=representation" }
+          });
+          const pendingDocumentCount = Array.isArray(deletedPendingDocs) ? deletedPendingDocs.length : 0;
+          return { message: `История очищена. Удалено сообщений: ${messageCount}, диалогов: ${conversationCount}, записей запросов: ${updateCount}, ожидающих документов: ${pendingDocumentCount}. Сохранённая память оставлена без изменений.` };
         }
       };
       const memoryWriteRegistration: AgentToolRegistration = {
@@ -256,18 +261,22 @@ Deno.serve(async (req: Request) => {
         let totalBytes = 0;
         const parts: any[] = [];
         const names: string[] = [];
+        let totalTextChars = 0;
         for (const item of documents) {
           const base64 = String(item?.file_base64 || "");
           const approxBytes = Math.floor(base64.length * 3 / 4);
           totalBytes += approxBytes;
-          if (!base64 || totalBytes > 5 * 1024 * 1024) return json({ error: "Общий размер документов превышает 5 МБ." }, 413);
+          if (!base64 || totalBytes > 4 * 1024 * 1024) return json({ error: "Общий размер документов превышает 5 МБ." }, 413);
           const doc = extractTextDocument({ base64, mimeType: String(item?.mime_type || ""), fileName: String(item?.file_name || "document") });
           names.push(doc.fileName);
           if (doc.mimeType === "application/pdf") {
             parts.push({ text: "Документ: " + doc.fileName + " (PDF). Содержимое ниже в приложенном файле." });
             parts.push({ inline_data: { mime_type: "application/pdf", data: base64 } });
           } else {
-            parts.push({ text: "ДОКУМЕНТ: " + doc.fileName + "\n" + doc.text });
+            const boundedText = doc.text.slice(0, 20000);
+            totalTextChars += boundedText.length;
+            if (totalTextChars > 80000) return json({ error: "Объём текстового содержимого слишком большой. Сравни меньше документов или сократи их." }, 413);
+            parts.push({ text: "ДОКУМЕНТ: " + doc.fileName + "\n" + boundedText });
           }
         }
         parts.push({ text: [
@@ -477,7 +486,7 @@ Deno.serve(async (req: Request) => {
       if (!userText) return json({ error: "Сообщение пустое." }, 400);
 
       if (userText === "/help" || userText === "/help@" ) {
-        const responseText = "Вот что умею:\n/new — начать новый диалог.\n/memory — посмотреть, что я запомнил.\n/forget текст — удалить выбранные воспоминания с подтверждением.\n/clearhistory — очистить историю переписки с подтверждением.\n/agent задача — поручить агенту задачу.\n/approve ID — подтвердить действие.\n/reject ID — отменить действие.\n/help — показать команды.\n\nПеред изменениями я сначала покажу, что собираюсь сделать, и попрошу подтверждение 🙂";
+        const responseText = "Вот что умею:\n/new — начать новый диалог.\n/memory — посмотреть, что я запомнил.\n/forget текст — удалить выбранные воспоминания с подтверждением.\n/clearhistory — очистить историю переписки с подтверждением.\n/compare — сравнить 2–5 загруженных документов.\n/agent задача — поручить агенту задачу.\n/approve ID — подтвердить действие.\n/reject ID — отменить действие.\n/help — показать команды.\n\nПеред изменениями я сначала покажу, что собираюсь сделать, и попрошу подтверждение 🙂";
         await finalizeUpdate(responseText);
         return json({ text: responseText });
       }
