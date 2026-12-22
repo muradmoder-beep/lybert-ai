@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { createWebFetchTool, extractReadablePageText, formatWebSearchContext, parseCloudflareRss, parseCloudflareWorkersChangelogHtml, parseDuckDuckGoResults, searchWeb } from "./web_search.ts";
+import { createWebFetchTool, extractReadablePageText, formatWebSearchContext, parseCloudflareRss, parseCloudflareWorkersChangelogHtml, parseDuckDuckGoResults, parseBingResults, searchWeb } from "./web_search.ts";
 
 Deno.test("parses DuckDuckGo results and unwraps redirect URLs", () => {
   const html = `
@@ -211,4 +211,39 @@ Deno.test("web.fetch blocks redirects to local hosts", async () => {
   } catch { rejected = true; }
   assertEquals(rejected, true);
   assertEquals(calls, 1);
+});
+
+
+Deno.test("parses Bing result cards as a fallback search provider", () => {
+  const html = `
+    <ol id="b_results">
+      <li class="b_algo">
+        <h2><a href="https://example.com/models">Free model catalog</a></h2>
+        <div class="b_caption"><p>Free API models and usage limits.</p></div>
+      </li>
+    </ol>
+  `;
+  assertEquals(parseBingResults(html), [{
+    title: "Free model catalog",
+    url: "https://example.com/models",
+    snippet: "Free API models and usage limits.",
+    source: "example.com",
+  }]);
+});
+
+Deno.test("searchWeb falls back to Bing when DuckDuckGo returns an empty page", async () => {
+  const fetcher = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("duckduckgo.com")) return new Response("<html><body>challenge</body></html>");
+    if (url.includes("bing.com")) {
+      return new Response(`<li class="b_algo"><h2><a href="https://example.com/free-models">Free AI models</a></h2><p>Current free model options.</p></li>`, {
+        headers: { "content-type": "text/html" },
+      });
+    }
+    throw new Error("Unexpected URL: " + url);
+  }) as typeof fetch;
+  const results = await searchWeb("free AI models", 5, fetcher);
+  assertEquals(results.length, 1);
+  assertEquals(results[0].title, "Free AI models");
+  assertEquals(results[0].url, "https://example.com/free-models");
 });
