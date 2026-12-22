@@ -1,0 +1,9 @@
+# Keep server implementation and development files out of public static assets.
+worker.js
+wrangler.jsonc
+README.md
+docs/
+supabase/
+.wrangler/
+*.ts
+*.map

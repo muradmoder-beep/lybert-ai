@@ -42,7 +42,7 @@ Deno.test("rejects duplicate step IDs", () => {
 Deno.test("rejects plans with too many steps", () => {
   const result = validateAgentPlan({
     ...validPlan,
-    steps: Array.from({ length: 5 }, (_, i) => ({ ...validPlan.steps[0], id: `step_${i}` })),
+    steps: Array.from({ length: 7 }, (_, i) => ({ ...validPlan.steps[0], id: `step_${i}` })),
   }, tools);
   assertEquals(result, { ok: false, reason: "invalid_step_count" });
 });

@@ -88,34 +88,46 @@ export async function executeAgentPlan(
       break;
     }
 
-    const remaining = MAX_TOTAL_MS - (Date.now() - startedAt);
-    const timeoutMs = Math.max(1, Math.min(registration.definition.timeoutMs, remaining));
-    const stepStarted = Date.now();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("AGENT_TOOL_TIMEOUT")), timeoutMs);
-      });
-      const output = await Promise.race([
-        registration.handler(step.input, context),
-        timeout,
-      ]);
-      const safeOutput = boundedOutput(output, Math.min(registration.definition.maxOutputChars, MAX_OUTPUT_BYTES));
-      results.push({ stepId: step.id, status: "success", output: safeOutput, durationMs: Date.now() - stepStarted });
-    } catch (error) {
-      const timedOut = error instanceof Error && error.message === "AGENT_TOOL_TIMEOUT";
-      results.push({
-        stepId: step.id,
-        status: "error",
-        code: timedOut ? "timeout" : "tool_failed",
-        message: timedOut ? "Инструмент не уложился в лимит времени." : "Инструмент завершился с ошибкой.",
-        retryable: timedOut,
-        durationMs: Date.now() - stepStarted,
-      });
-      break;
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
+    let attempts = 0;
+    while (true) {
+      const remaining = MAX_TOTAL_MS - (Date.now() - startedAt);
+      const timeoutMs = Math.max(1, Math.min(registration.definition.timeoutMs, remaining));
+      const stepStarted = Date.now();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("AGENT_TOOL_TIMEOUT")), timeoutMs);
+        });
+        const output = await Promise.race([
+          registration.handler(step.input, context),
+          timeout,
+        ]);
+        const safeOutput = boundedOutput(output, Math.min(registration.definition.maxOutputChars, MAX_OUTPUT_BYTES));
+        results.push({ stepId: step.id, status: "success", output: safeOutput, durationMs: Date.now() - stepStarted });
+        break;
+      } catch (error) {
+        const timedOut = error instanceof Error && error.message === "AGENT_TOOL_TIMEOUT";
+        // Retry only a timed-out read-only tool, once. Never repeat writes or
+        // arbitrary failures because their side effects may be ambiguous.
+        if (timedOut && registration.definition.risk === "read" && attempts === 0 &&
+            Date.now() - startedAt < MAX_TOTAL_MS - 100) {
+          attempts++;
+          continue;
+        }
+        results.push({
+          stepId: step.id,
+          status: "error",
+          code: timedOut ? "timeout" : "tool_failed",
+          message: timedOut ? "Инструмент не уложился в лимит времени." : "Инструмент завершился с ошибкой.",
+          retryable: timedOut,
+          durationMs: Date.now() - stepStarted,
+        });
+        break;
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
     }
+    if (results.at(-1)?.status === "error") break;
   }
 
   const awaiting = results.some((result) => result.status === "awaiting_approval");

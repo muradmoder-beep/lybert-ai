@@ -38,7 +38,7 @@ export type AgentApprovalRequest = {
 
 export type PlanValidation = { ok: true; plan: AgentPlan } | { ok: false; reason: string };
 
-const MAX_STEPS = 4;
+const MAX_STEPS = 6;
 const MAX_SUMMARY = 500;
 const MAX_RATIONALE = 300;
 const MAX_INPUT_BYTES = 8_000;
