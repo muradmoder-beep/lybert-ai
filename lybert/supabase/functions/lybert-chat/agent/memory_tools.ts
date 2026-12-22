@@ -83,10 +83,49 @@ export type SupabaseMemoryBackendOptions = {
   fetcher?: typeof fetch;
 };
 
+const SEARCH_STOP_WORDS = new Set([
+  "и", "а", "но", "по", "для", "мне", "мой", "моя", "мои", "моё", "это",
+  "как", "что", "в", "на", "у", "из", "о", "об", "the", "my", "me", "about",
+]);
+
+function normalizeMemoryToken(token: string): string {
+  const value = token.toLocaleLowerCase("ru").replace(/ё/g, "е");
+  // Collapse common Russian inflections and conversational paraphrases.
+  if (/^предпочит|^предпочтен|^предпочт/.test(value) || /^любим/.test(value)) return "preference";
+  if (/^ответ/.test(value) || /^отвеч/.test(value)) return "answer";
+  if (/^коротк|^кратк|^лаконич/.test(value)) return "concise";
+  if (/^понятн|^ясн/.test(value)) return "clear";
+  if (/^запомн|^памят/.test(value)) return "memory";
+  if (/^цель|^цел/.test(value)) return "goal";
+  if (/^проект/.test(value)) return "project";
+  // A light suffix stemmer handles ordinary case/number endings without
+  // requiring an external NLP service or sending private memories to a model.
+  return value.replace(/(иями|ями|ами|ого|ему|ому|ыми|ими|ая|яя|ое|ее|ые|ие|ый|ий|ой|ых|их|ам|ям|ом|ем|ах|ях|ов|ев|ей|ы|и|а|я|у|ю|е|о)$/u, "");
+}
+
+function searchTokens(value: string): string[] {
+  return [...new Set(
+    (value.toLocaleLowerCase("ru").replace(/ё/g, "е").match(/[\p{L}\p{N}]+/gu) || [])
+      .filter((token) => !SEARCH_STOP_WORDS.has(token))
+      .map(normalizeMemoryToken)
+      .filter((token) => token.length > 1),
+  )];
+}
+
+function scoreMemory(query: string, content: string): number {
+  const normalizedQuery = query.toLocaleLowerCase("ru");
+  if (content.toLocaleLowerCase("ru").includes(normalizedQuery)) return 3;
+  const queryTokens = searchTokens(query);
+  const memoryTokens = new Set(searchTokens(content));
+  if (!queryTokens.length) return 0;
+  const overlap = queryTokens.filter((token) => memoryTokens.has(token)).length;
+  return overlap / queryTokens.length;
+}
+
 /**
  * Server-only Supabase REST adapter. It fetches rows strictly scoped by the
- * trusted Telegram chat ID, then performs literal substring matching locally
- * so user search text cannot alter PostgREST filter syntax.
+ * trusted Telegram chat ID, then ranks candidates locally using normalized
+ * Russian/English tokens. Search text never enters PostgREST filter syntax.
  */
 export function createSupabaseMemorySearchBackend(
   options: SupabaseMemoryBackendOptions,
@@ -121,12 +160,14 @@ export function createSupabaseMemorySearchBackend(
 
     const rows: unknown = await response.json();
     if (!Array.isArray(rows)) throw new Error("Memory storage returned an invalid response.");
-    const needle = query.trim().toLocaleLowerCase();
     return rows
       .filter((row): row is TelegramMemoryRecord => !!row && typeof row === "object" &&
-        typeof (row as TelegramMemoryRecord).content === "string" &&
-        (row as TelegramMemoryRecord).content.toLocaleLowerCase().includes(needle))
-      .slice(0, limit);
+        typeof (row as TelegramMemoryRecord).content === "string")
+      .map((row) => ({ row, score: scoreMemory(query, row.content) }))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map((item) => item.row);
   };
 }
 
