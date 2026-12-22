@@ -70,6 +70,48 @@ function xmlTag(block: string, tag: string): string {
 }
 
 /** Parses official Cloudflare RSS entries and retains their publisher-provided publication dates. */
+
+/** Parses the official product-specific Workers changelog HTML as a fallback
+ * when the RSS endpoint is unavailable or returns an incomplete feed. */
+export function parseCloudflareWorkersChangelogHtml(html: string, limit = 8): WebSearchResult[] {
+  const headings = [...html.matchAll(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]\s*>/gi)];
+  const datedHeadings = headings.map((match) => {
+    const label = cleanText(match[1]);
+    const timestamp = Date.parse(label);
+    return { match, label, timestamp };
+  }).filter((item) => Number.isFinite(item.timestamp) && /\b(?:19|20)\d{2}\b/.test(item.label));
+  const results: WebSearchResult[] = [];
+  for (let i = 0; i < datedHeadings.length; i++) {
+    const currentHeading = datedHeadings[i];
+    const start = (currentHeading.match.index ?? 0) + currentHeading.match[0].length;
+    const end = i + 1 < datedHeadings.length ? (datedHeadings[i + 1].match.index ?? html.length) : html.length;
+    const section = html.slice(start, end);
+    const anchors = [...section.matchAll(/<a\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>([\s\S]*?)<\/a>/gi)];
+    for (const anchor of anchors) {
+      let parsed: URL;
+      try { parsed = new URL(decodeHtml(anchor[1]), "https://developers.cloudflare.com"); } catch { continue; }
+      if (parsed.hostname !== "developers.cloudflare.com" ||
+          !parsed.pathname.startsWith("/changelog/") ||
+          parsed.pathname.startsWith("/changelog/product/") ||
+          parsed.pathname.startsWith("/changelog/rss")) continue;
+      const title = cleanText(anchor[2]).slice(0, 180);
+      if (!title || /^(workers|agents|view rss feeds|subscribe to rss)$/i.test(title)) continue;
+      const snippet = "";
+      if (!results.some((item) => item.url === parsed.toString())) {
+        results.push({
+          title,
+          url: parsed.toString(),
+          snippet,
+          publishedAt: new Date(currentHeading.timestamp).toISOString(),
+          source: "Cloudflare Workers Changelog (официальная страница)",
+        });
+      }
+    }
+  }
+  return results.sort((a, b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || ""))
+    .slice(0, Math.max(1, Math.min(8, limit)));
+}
+
 export function parseCloudflareRss(xml: string, query: string, limit = 5, sourceLabel = "Cloudflare Changelog (официальный)"): WebSearchResult[] {
   const terms = query.toLowerCase().match(/[a-z0-9а-яё]{3,}/gi) || [];
   const ignored = new Set(["найди", "последние", "последний", "новости", "сегодня", "вчера", "источники", "ссылки", "дай", "мне", "за", "the", "latest", "news", "today", "source", "links", "about"]);
@@ -100,7 +142,7 @@ export function parseCloudflareRss(xml: string, query: string, limit = 5, source
 }
 
 export function freshnessWindow(query: string): number | null {
-  if (/(сегодня|сегодняшн\\w*|на текущую дату|на сегодняшнюю дату|за последние сутки|за последние 24 часа|за 24 часа|last 24 hours|past 24 hours|today)/i.test(query)) return 24 * 60 * 60 * 1000;
+  if (/(сегодня|сегодняшн\w*|на текущую дату|на сегодняшнюю дату|за последние сутки|за последние 24 часа|за 24 часа|last 24 hours|past 24 hours|today)/i.test(query)) return 24 * 60 * 60 * 1000;
   if (/(за неделю|за 7 дней|на этой неделе|последнюю неделю|last week|this week|past week)/i.test(query)) return 7 * 24 * 60 * 60 * 1000;
   if (/(за месяц|за 30 дней|в этом месяце|последний месяц|last month|this month|past month)/i.test(query)) return 30 * 24 * 60 * 60 * 1000;
   return null;
@@ -133,6 +175,18 @@ export async function searchWeb(
   ];
 
   if (isCloudflareQuery(boundedQuery)) {
+    // The product-specific HTML changelog is an independent official fallback.
+    // It prevents a missing/partial RSS response from being replaced by unrelated blog posts.
+    requests.push((async () => {
+      const response = await fetcher("https://developers.cloudflare.com/changelog/product/workers/", {
+        headers: { "User-Agent": "LYBERT-AI/1.0", "Accept": "text/html" },
+        signal: AbortSignal.timeout(4500),
+      });
+      if (!response.ok) throw new Error("Official Workers changelog page unavailable.");
+      const html = await response.text();
+      if (html.length > 2_000_000) throw new Error("Workers changelog page exceeded the size limit.");
+      return parseCloudflareWorkersChangelogHtml(html, 8);
+    })());
     for (const feed of CLOUDFLARE_FEEDS) {
       requests.push((async () => {
         const response = await fetcher(feed.url, {

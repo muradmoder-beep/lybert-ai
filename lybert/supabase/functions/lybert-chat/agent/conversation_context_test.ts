@@ -28,6 +28,8 @@ Deno.test("system prompt resolves short confirmations and avoids repeated questi
   if (!prompt.includes("«да», «нет», «хорошо», «давай», «продолжаем»")) throw new Error("Missing short-confirmation guidance");
   if (!prompt.includes("Не задавай повторно вопрос")) throw new Error("Missing anti-repeat guidance");
   if (!prompt.includes("ПАМЯТЬ: любит короткие ответы")) throw new Error("Memory context was dropped");
+  if (!prompt.includes("молча проведи короткую самопроверку")) throw new Error("Missing answer self-check guidance");
+  if (!prompt.includes("Если обнаружил ошибку или противоречие — исправь ответ")) throw new Error("Missing self-correction guidance");
 });
 
 
