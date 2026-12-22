@@ -1,5 +1,5 @@
 import { createSupabaseMemorySearchBackend } from "./memory_tools.ts";
-import { buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, LYBERT_SELF_MODEL, sanitizeConversationSummary, shouldRefreshConversationSummary } from "./conversation_context.ts";
+import { buildAgentPlannerSystemPrompt, buildConversationContents, buildConversationSystemPrompt, buildConversationSummaryPrompt, LYBERT_SELF_MODEL, sanitizeConversationSummary, shouldRefreshConversationSummary } from "./conversation_context.ts";
 
 Deno.test("conversation history is restored to chronological order", () => {
   const messages = buildConversationContents([
@@ -40,6 +40,17 @@ Deno.test("LYBERT self-model distinguishes deployed capabilities from plans and 
     if (!prompt.includes(fact)) throw new Error("Missing self-model fact: " + fact);
   }
   if (!LYBERT_SELF_MODEL.includes("ЧЕГО ПОКА НЕТ")) throw new Error("Missing capability limitations");
+});
+
+Deno.test("agent planner receives the same truthful self-model and strict tool boundaries", () => {
+  const prompt = buildAgentPlannerSystemPrompt();
+  if (!prompt.includes(LYBERT_SELF_MODEL)) throw new Error("Planner must receive LYBERT's self-model");
+  if (!prompt.includes("Используй только явно зарегистрированные инструменты")) {
+    throw new Error("Planner must be restricted to registered tools");
+  }
+  if (!prompt.includes("memory.remember только если пользователь явно попросил")) {
+    throw new Error("Memory writes must remain explicitly user-requested");
+  }
 });
 
 Deno.test("system prompt resolves short confirmations and avoids repeated questions", () => {
