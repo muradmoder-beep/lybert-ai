@@ -90,16 +90,23 @@ async function handleTelegram(request, env) {
         const agent = agentResponse?.agent;
         const execution = agent?.execution;
         if (agent?.status === "executed" && execution?.status === "completed") {
-          const memoryStep = execution.steps?.find((step) => step.status === "success");
-          const memories = Array.isArray(memoryStep?.output) ? memoryStep.output : [];
-          const details = memories
-            .map((item) => typeof item?.content === "string" ? "• " + item.content : "")
-            .filter(Boolean)
-            .join("\n");
+          const successfulSteps = execution.steps?.filter((step) => step.status === "success") || [];
+          const details = successfulSteps.flatMap((step) => {
+            if (step.stepId && step.output && Array.isArray(step.output)) {
+              return step.output.flatMap((item) => {
+                if (typeof item?.content === "string") return ["• " + item.content];
+                if (typeof item?.title === "string" && typeof item?.url === "string" && /^https?:\/\//i.test(item.url)) {
+                  return ["• " + item.title + (typeof item.snippet === "string" && item.snippet ? "\n  " + item.snippet : "") + "\n  " + item.url];
+                }
+                return [];
+              });
+            }
+            return [];
+          }).join("\n\n");
           result = {
             text: details
               ? execution.summary + "\n\n" + details
-              : "Проверил сохранённую память, но подходящих записей не нашёл."
+              : "Проверил, но подходящих результатов не нашёл."
           };
         } else if (agent?.status === "rejected") {
           result = { text: "Не удалось безопасно составить план для этой задачи. Попробуй сформулировать запрос точнее." };
