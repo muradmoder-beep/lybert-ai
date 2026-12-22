@@ -283,9 +283,10 @@ function validatePublicWebUrl(raw: string): URL {
   let url: URL;
   try { url = new URL(raw); } catch { throw new Error("Invalid URL."); }
   const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  const isIpLiteral = /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host) || host.includes(":");
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
       (url.port && !["80", "443"].includes(url.port)) ||
-      !host.includes(".") || host === "localhost" || host.endsWith(".localhost") ||
+      !host.includes(".") || isIpLiteral || !/^[a-z0-9.-]+$/.test(host) || host === "localhost" || host.endsWith(".localhost") ||
       host.endsWith(".local") || host.endsWith(".internal") ||
       /^(?:127\\.|10\\.|192\\.168\\.|169\\.254\\.|0\\.|172\\.(?:1[6-9]|2[0-9]|3[01])\\.)/.test(host) ||
       host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) {
