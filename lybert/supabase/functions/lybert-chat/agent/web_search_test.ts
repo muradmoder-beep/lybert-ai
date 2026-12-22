@@ -3,8 +3,8 @@ import { formatWebSearchContext, parseDuckDuckGoResults, searchWeb } from "./web
 
 Deno.test("parses DuckDuckGo results and unwraps redirect URLs", () => {
   const html = `
-    <a class="result-link" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Farticle&amp;rut=x">Example &amp; Article</a>
-    <a class="result-snippet">A useful <b>snippet</b>.</a>
+    <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Farticle&amp;rut=x">Example &amp; Article</a>
+    <a class="result__snippet">A useful <b>snippet</b>.</a>
     <a class="result-link" href="https://duckduckgo.com/about">DuckDuckGo</a>
     <a class="result-link" href="https://example.org/page">Second result</a>
   `;
