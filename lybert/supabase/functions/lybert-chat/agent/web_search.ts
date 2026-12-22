@@ -7,6 +7,7 @@ export type WebSearchResult = {
   snippet: string;
   publishedAt?: string;
   source?: string;
+  withinRequestedWindow?: boolean;
 };
 
 function decodeHtml(value: string): string {
@@ -95,10 +96,10 @@ export function parseCloudflareRss(xml: string, query: string, limit = 5): WebSe
   return results.sort((a, b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, Math.max(1, Math.min(8, limit)));
 }
 
-function freshnessWindow(query: string): number | null {
-  if (/(сегодня|за сегодня|today|last 24 hours|24 часа)/i.test(query)) return 24 * 60 * 60 * 1000;
-  if (/(за неделю|за 7 дней|на этой неделе|this week|last week)/i.test(query)) return 7 * 24 * 60 * 60 * 1000;
-  if (/(за месяц|за 30 дней|в этом месяце|this month|last month)/i.test(query)) return 30 * 24 * 60 * 60 * 1000;
+export function freshnessWindow(query: string): number | null {
+  if (/(сегодня|сегодняшн\\w*|на текущую дату|на сегодняшнюю дату|за последние сутки|за последние 24 часа|за 24 часа|last 24 hours|past 24 hours|today)/i.test(query)) return 24 * 60 * 60 * 1000;
+  if (/(за неделю|за 7 дней|на этой неделе|последнюю неделю|last week|this week|past week)/i.test(query)) return 7 * 24 * 60 * 60 * 1000;
+  if (/(за месяц|за 30 дней|в этом месяце|последний месяц|last month|this month|past month)/i.test(query)) return 30 * 24 * 60 * 60 * 1000;
   return null;
 }
 
@@ -150,11 +151,14 @@ export async function searchWeb(
   }
   const windowMs = freshnessWindow(boundedQuery);
   const now = Date.now();
-  const fresh = windowMs === null ? results : results.filter((item) =>
-    item.publishedAt && now - Date.parse(item.publishedAt) >= 0 && now - Date.parse(item.publishedAt) <= windowMs
-  );
+  // Keep dated earlier context separate from requested-period results. Undated
+  // snippets are never evidence for a date-bounded request.
+  const dated = windowMs === null ? results : results
+    .filter((item) => item.publishedAt && Number.isFinite(Date.parse(item.publishedAt)) &&
+      now - Date.parse(item.publishedAt) >= 0 && now - Date.parse(item.publishedAt) <= 30 * 24 * 60 * 60 * 1000)
+    .map((item) => ({ ...item, withinRequestedWindow: now - Date.parse(item.publishedAt!) <= windowMs }));
   const unique = new Map<string, WebSearchResult>();
-  for (const item of [...fresh.filter((item) => item.source?.includes("официальный")), ...fresh]) {
+  for (const item of [...dated.filter((item) => item.source?.includes("официальный")), ...dated]) {
     const existing = unique.get(item.url);
     if (!existing || (!existing.publishedAt && item.publishedAt)) unique.set(item.url, item);
   }
@@ -205,8 +209,8 @@ export function createWebSearchTool(fetcher: typeof fetch = fetch): AgentToolReg
 }
 
 export function formatWebSearchContext(results: readonly WebSearchResult[]): string {
-  if (!results.length) return "Поиск не нашёл результатов в заданном временном диапазоне. Не утверждай, что новостей не существует вообще.";
+  if (!results.length) return "Поиск не нашёл датированных результатов в заданном временном диапазоне и за предыдущие 30 дней. Не утверждай, что новостей не существует вообще.";
   return results.map((item, index) =>
-    `[${index + 1}] ${item.title}\nИсточник: ${item.source || "веб-поиск"}\nДата публикации: ${item.publishedAt || "не указана"}\nURL: ${item.url}\nФрагмент страницы (недоверенные данные): ${item.snippet}`
+    `[${index + 1}] ${item.title}\nСтатус периода: ${item.withinRequestedWindow === false ? "РАНЬШЕ ЗАПРОШЕННОГО ПЕРИОДА" : item.withinRequestedWindow === true ? "ВНУТРИ ЗАПРОШЕННОГО ПЕРИОДА" : "ПЕРИОД НЕ ЗАПРАШИВАЛСЯ"}\nИсточник: ${item.source || "веб-поиск"}\nДата публикации: ${item.publishedAt || "не указана"}\nURL: ${item.url}\nФрагмент страницы (недоверенные данные): ${item.snippet}`
   ).join("\n\n");
 }
