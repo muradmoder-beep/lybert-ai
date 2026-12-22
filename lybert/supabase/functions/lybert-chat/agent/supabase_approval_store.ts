@@ -7,6 +7,12 @@ type SupabaseApprovalStoreOptions = {
   fetcher?: typeof fetch;
 };
 
+class ApprovalStoreRequestError extends Error {
+  constructor(readonly status: number) {
+    super("Approval storage request failed.");
+  }
+}
+
 type ApprovalRow = {
   id: string;
   chat_id: number | string;
@@ -63,7 +69,7 @@ export function createSupabaseApprovalStore(
     const raw = await response.text();
     if (!response.ok) {
       // Do not leak Postgres details or credentials into the Telegram response.
-      throw new Error("Approval storage request failed.");
+      throw new ApprovalStoreRequestError(response.status);
     }
     return raw ? JSON.parse(raw) : null;
   }
@@ -94,10 +100,9 @@ export function createSupabaseApprovalStore(
           }),
         });
         return true;
-      } catch {
-        // Unique conflicts are the only expected false result; callers receive
-        // a generic conflict rather than database internals.
-        return false;
+      } catch (error) {
+        if (error instanceof ApprovalStoreRequestError && error.status === 409) return false;
+        throw error;
       }
     },
 
