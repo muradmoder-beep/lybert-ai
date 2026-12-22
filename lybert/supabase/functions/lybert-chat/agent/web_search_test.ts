@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { formatWebSearchContext, parseCloudflareRss, parseDuckDuckGoResults, searchWeb } from "./web_search.ts";
+import { formatWebSearchContext, parseCloudflareRss, parseCloudflareWorkersChangelogHtml, parseDuckDuckGoResults, searchWeb } from "./web_search.ts";
 
 Deno.test("parses DuckDuckGo results and unwraps redirect URLs", () => {
   const html = `
@@ -107,4 +107,48 @@ Deno.test("parses Workers-specific feed entries even when the title omits Worker
     publishedAt: "2026-12-17T10:00:00.000Z",
     source: "Cloudflare Workers Changelog (официальный)",
   }]);
+});
+
+
+Deno.test("falls back to dated entries from the official Workers changelog page", () => {
+  const html = `
+    <h2>Dec 17, 2026</h2>
+    <a href="/changelog/agent-tracing/">Agent tracing: inspect every session, model call, and tool run</a>
+    <a href="/agents/">Agents</a>
+    <h2>Dec 16, 2026</h2>
+    <a href="/changelog/federated-credentials/">Call AWS, Google Cloud, Anthropic, and OpenAI without extractable tokens using federated credential bindings</a>
+    <a href="/changelog/udp-ingress/">Inbound UDP for Workers is now in public beta</a>
+    <h2>Dec 10, 2026</h2>
+    <a href="/changelog/artifacts-ga/">Artifacts is now generally available</a>
+  `;
+  assertEquals(parseCloudflareWorkersChangelogHtml(html), [
+    {
+      title: "Agent tracing: inspect every session, model call, and tool run",
+      url: "https://developers.cloudflare.com/changelog/agent-tracing/",
+      snippet: "Agents",
+      publishedAt: "2026-12-17T00:00:00.000Z",
+      source: "Cloudflare Workers Changelog (официальная страница)",
+    },
+    {
+      title: "Call AWS, Google Cloud, Anthropic, and OpenAI without extractable tokens using federated credential bindings",
+      url: "https://developers.cloudflare.com/changelog/federated-credentials/",
+      snippet: "Inbound UDP for Workers is now in public beta Agents",
+      publishedAt: "2026-12-16T00:00:00.000Z",
+      source: "Cloudflare Workers Changelog (официальная страница)",
+    },
+    {
+      title: "Inbound UDP for Workers is now in public beta",
+      url: "https://developers.cloudflare.com/changelog/udp-ingress/",
+      snippet: "Agents",
+      publishedAt: "2026-12-16T00:00:00.000Z",
+      source: "Cloudflare Workers Changelog (официальная страница)",
+    },
+    {
+      title: "Artifacts is now generally available",
+      url: "https://developers.cloudflare.com/changelog/artifacts-ga/",
+      snippet: "",
+      publishedAt: "2026-12-10T00:00:00.000Z",
+      source: "Cloudflare Workers Changelog (официальная страница)",
+    },
+  ]);
 });
