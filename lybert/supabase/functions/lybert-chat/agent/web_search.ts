@@ -54,6 +54,27 @@ export function parseDuckDuckGoResults(html: string, limit = 5): WebSearchResult
   return results;
 }
 
+
+/** Keyless Bing HTML fallback for cases where DuckDuckGo returns a challenge or empty markup. */
+export function parseBingResults(html: string, limit = 5): WebSearchResult[] {
+  const results: WebSearchResult[] = [];
+  const blocks = html.match(/<li\b(?=[^>]*class=["'][^"']*\bb_algo\b)[^>]*>[\s\S]*?<\/li>/gi) || [];
+  for (const block of blocks) {
+    const match = block.match(/<h2\b[^>]*>\s*<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (!match) continue;
+    const url = resolveResultUrl(match[1]);
+    const title = cleanText(match[2]).slice(0, 180);
+    if (!url || !title) continue;
+    const snippetMatch = block.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i);
+    const snippet = cleanText(snippetMatch?.[1] || "").slice(0, 500);
+    if (!results.some((item) => item.url === url)) {
+      results.push({ title, url, snippet, source: new URL(url).hostname });
+    }
+    if (results.length >= Math.max(1, Math.min(8, limit))) break;
+  }
+  return results;
+}
+
 type FeedConfig = { url: string; label: string };
 const CLOUDFLARE_FEEDS: FeedConfig[] = [
   // Product-specific RSS prevents broad Cloudflare announcements from crowding
@@ -161,16 +182,28 @@ export async function searchWeb(
   if (!boundedQuery) throw new Error("Search query is empty.");
   const searchUrl = new URL("https://html.duckduckgo.com/html/");
   searchUrl.searchParams.set("q", boundedQuery);
+  const bingUrl = new URL("https://www.bing.com/search");
+  bingUrl.searchParams.set("q", boundedQuery);
   const requests: Promise<WebSearchResult[]>[] = [
     (async () => {
       const response = await fetcher(searchUrl.toString(), {
         headers: { "User-Agent": "Mozilla/5.0 (compatible; LYBERT-AI/1.0; +https://lybert-ai.murad-moder.workers.dev/)", "Accept": "text/html" },
         signal: AbortSignal.timeout(4500),
       });
-      if (!response.ok) throw new Error("Web search provider is temporarily unavailable.");
+      if (!response.ok) throw new Error("DuckDuckGo search is temporarily unavailable.");
       const html = await response.text();
-      if (html.length > 1_000_000) throw new Error("Search response exceeded the size limit.");
+      if (html.length > 1_000_000) throw new Error("DuckDuckGo response exceeded the size limit.");
       return parseDuckDuckGoResults(html, limit);
+    })(),
+    (async () => {
+      const response = await fetcher(bingUrl.toString(), {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; LYBERT-AI/1.0)", "Accept": "text/html" },
+        signal: AbortSignal.timeout(4500),
+      });
+      if (!response.ok) throw new Error("Bing search is temporarily unavailable.");
+      const html = await response.text();
+      if (html.length > 1_000_000) throw new Error("Bing response exceeded the size limit.");
+      return parseBingResults(html, limit);
     })(),
   ];
 
