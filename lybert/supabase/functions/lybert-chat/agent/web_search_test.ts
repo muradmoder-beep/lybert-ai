@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { formatWebSearchContext, parseDuckDuckGoResults, searchWeb } from "./web_search.ts";
+import { formatWebSearchContext, parseCloudflareRss, parseDuckDuckGoResults, searchWeb } from "./web_search.ts";
 
 Deno.test("parses DuckDuckGo results and unwraps redirect URLs", () => {
   const html = `
@@ -9,12 +9,42 @@ Deno.test("parses DuckDuckGo results and unwraps redirect URLs", () => {
     <a class="result-link" href="https://example.org/page">Second result</a>
   `;
   assertEquals(parseDuckDuckGoResults(html), [
-    { title: "Example & Article", url: "https://example.com/article", snippet: "A useful snippet." },
-    { title: "Second result", url: "https://example.org/page", snippet: "" },
+    { title: "Example & Article", url: "https://example.com/article", snippet: "A useful snippet.", source: "example.com" },
+    { title: "Second result", url: "https://example.org/page", snippet: "", source: "example.org" },
   ]);
 });
 
-Deno.test("rejects empty queries and bounds result count", async () => {
+Deno.test("parses official Cloudflare RSS dates, categories and matching Workers entries", () => {
+  const xml = `
+    <rss><channel>
+      <item>
+        <title>Workers - New runtime feature</title>
+        <link>https://developers.cloudflare.com/changelog/workers-runtime/</link>
+        <description><![CDATA[<p>A new Workers runtime feature.</p>]]></description>
+        <pubDate>Tue, 22 Dec 2026 10:00:00 GMT</pubDate>
+        <category>Workers</category>
+      </item>
+      <item>
+        <title>New dashboard theme</title>
+        <link>https://developers.cloudflare.com/changelog/dashboard-theme/</link>
+        <description>Dashboard update.</description>
+        <pubDate>Tue, 22 Dec 2026 09:00:00 GMT</pubDate>
+        <category>Dashboard</category>
+      </item>
+    </channel></rss>
+  `;
+  assertEquals(parseCloudflareRss(xml, "Cloudflare Workers latest news"), [
+    {
+      title: "Workers - New runtime feature",
+      url: "https://developers.cloudflare.com/changelog/workers-runtime/",
+      snippet: "A new Workers runtime feature.",
+      publishedAt: "2026-12-22T10:00:00.000Z",
+      source: "Cloudflare Changelog (официальный)",
+    },
+  ]);
+});
+
+Deno.test("rejects empty queries before making a network request", async () => {
   let called = false;
   const fetcher = (async () => {
     called = true;
@@ -26,9 +56,15 @@ Deno.test("rejects empty queries and bounds result count", async () => {
   assertEquals(called, false);
 });
 
-Deno.test("formats source URLs for the assistant context", () => {
+Deno.test("formats source names, publication dates and URLs for assistant context", () => {
   assertEquals(
-    formatWebSearchContext([{ title: "Source", url: "https://example.com", snippet: "Fact" }]),
-    "[1] Source\nURL: https://example.com\nФрагмент страницы (недоверенные данные): Fact",
+    formatWebSearchContext([{
+      title: "Source",
+      url: "https://example.com",
+      snippet: "Fact",
+      publishedAt: "2026-12-22T10:00:00.000Z",
+      source: "Example (official)",
+    }]),
+    "[1] Source\nИсточник: Example (official)\nДата публикации: 2026-12-22T10:00:00.000Z\nURL: https://example.com\nФрагмент страницы (недоверенные данные): Fact",
   );
 });
