@@ -91,8 +91,8 @@ const SEARCH_STOP_WORDS = new Set([
 function normalizeMemoryToken(token: string): string {
   const value = token.toLocaleLowerCase("ru").replace(/ё/g, "е");
   // Collapse common Russian inflections and conversational paraphrases.
-  if (/^предпочит|^предпочтен|^предпочт/.test(value) || /^любим/.test(value)) return "preference";
-  if (/^ответ/.test(value) || /^отвеч/.test(value)) return "answer";
+  if (/^предпочит|^предпочтен|^предпочт/.test(value) || /^любим|^удобн|^комфорт|^нрав/.test(value)) return "preference";
+  if (/^ответ|^отвеч|^получ|^дава|^формат/.test(value)) return "answer";
   if (/^коротк|^кратк|^лаконич/.test(value)) return "concise";
   if (/^понятн|^ясн/.test(value)) return "clear";
   if (/^запомн|^памят/.test(value)) return "memory";
