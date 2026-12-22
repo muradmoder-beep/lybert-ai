@@ -330,7 +330,7 @@ export function createWebFetchTool(fetcher: typeof fetch = fetch): AgentToolRegi
           }
           if (!response.ok) throw new Error("The requested page could not be opened.");
           const contentType = response.headers.get("content-type")?.toLowerCase() || "";
-          if (!/(text\\/html|text\\/plain|application\\/json)/.test(contentType)) {
+          if (!/(text\/html|text\/plain|application\/json)/.test(contentType)) {
             throw new Error("Only HTML, plain text and JSON pages can be read.");
           }
           const reader = response.body?.getReader();
