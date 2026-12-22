@@ -120,17 +120,30 @@ Deno.test("unknown or non-write tools are never executed after approval", async 
   const store = new MemoryApprovalStore();
   await createApprovalRequest(store, base);
   let called = false;
-  const result = await approveAndExecute(store, { id: base.id, chatId: base.chatId, now: fixedNow }, [
+  const result = await approveAndExecute(store, { id: base.id, chatId: base.chatId, userId: base.userId, now: fixedNow }, [
     { name: base.tool, risk: "read", handler: async () => { called = true; return null; } },
   ]);
   assertEquals(result.status, "failed");
   assertEquals(called, false);
-  assertEquals((await store.get(base.id, base.chatId))?.status, "failed");
+  assertEquals((await store.get(base.id, base.chatId, base.userId))?.status, "failed");
 });
 
 Deno.test("reject command only changes a pending request once", async () => {
   const store = new MemoryApprovalStore();
   await createApprovalRequest(store, base);
-  assertEquals(await rejectApproval(store, { id: base.id, chatId: base.chatId, now: fixedNow }), "rejected");
+  assertEquals(await rejectApproval(store, { id: base.id, chatId: base.chatId, userId: base.userId, now: fixedNow }), "rejected");
   assertEquals(await rejectApproval(store, { id: base.id, chatId: base.chatId, now: fixedNow }), "unavailable");
+});
+
+Deno.test("another Telegram sender in the same chat cannot approve the request", async () => {
+  const store = new MemoryApprovalStore();
+  await createApprovalRequest(store, base);
+  let called = false;
+  const result = await approveAndExecute(
+    store,
+    { id: base.id, chatId: base.chatId, userId: "different-user", now: fixedNow },
+    [{ name: base.tool, risk: "write", handler: async () => { called = true; return "sent"; } }],
+  );
+  assertEquals(result.status, "unavailable");
+  assertEquals(called, false);
 });
