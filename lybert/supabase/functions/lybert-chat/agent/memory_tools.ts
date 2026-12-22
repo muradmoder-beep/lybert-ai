@@ -105,7 +105,7 @@ function normalizeMemoryToken(token: string): string {
 
 function searchTokens(value: string): string[] {
   return [...new Set(
-    (value.toLocaleLowerCase("ru").replace(/ё/g, "е").match(/[\\p{L}\\p{N}]+/gu) || [])
+    (value.toLocaleLowerCase("ru").replace(/ё/g, "е").match(/[\p{L}\p{N}]+/gu) || [])
       .filter((token) => !SEARCH_STOP_WORDS.has(token))
       .map(normalizeMemoryToken)
       .filter((token) => token.length > 1),
