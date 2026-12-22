@@ -141,3 +141,30 @@ Deno.test("explicit public page reading routes directly to web.fetch, not memory
     }
   }
 });
+
+
+Deno.test("planner repairs one malformed or schema-invalid plan", async () => {
+  const memory = createTelegramMemorySearchTool("trusted-chat-900", async () => [{ content: "Saved note" }]);
+  let calls = 0;
+  const result = await planAgentTask("Find my note", [memory.definition], async () => {
+    calls++;
+    return calls === 1 ? "{broken json" : JSON.stringify({
+      version: 1,
+      summary: "Find the saved note",
+      steps: [{ id: "step_1", tool: "memory.search", input: { query: "note", limit: 3 }, rationale: "Search the user's own memory" }],
+    });
+  });
+  assertEquals(calls, 2);
+  assertEquals(result.ok, true);
+});
+
+Deno.test("planner does not make more than one repair attempt", async () => {
+  let calls = 0;
+  const memory = createTelegramMemorySearchTool("trusted-chat-900", async () => []);
+  const result = await planAgentTask("Find my note", [memory.definition], async () => {
+    calls++;
+    return "not json";
+  });
+  assertEquals(calls, 2);
+  assertEquals(result, { ok: false, reason: "invalid_planner_json" });
+});
