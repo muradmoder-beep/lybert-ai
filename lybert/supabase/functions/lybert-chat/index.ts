@@ -411,9 +411,9 @@ Deno.serve(async (req: Request) => {
           .catch(async () => await db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=8`)),
         db(`telegram_conversations?id=eq.${conversation.id}&chat_id=eq.${chatId}&select=memory_summary,summarized_through&limit=1`)
       ]);
-      const memories = relevantMemories?.length
-        ? relevantMemories
-        : await db(`telegram_memories?chat_id=eq.${chatId}&select=content,category,importance&order=importance.desc,updated_at.desc&limit=5`);
+      // An empty relevance result means no saved memory belongs in this prompt.
+      // Recent-memory fallback is reserved for search failures in the catch above.
+      const memories = relevantMemories || [];
       const contents = buildConversationContents(history || []);
       let conversationSummary = String(conversationRows?.[0]?.memory_summary || "").slice(0, 2400);
       const summaryCursor = conversationRows?.[0]?.summarized_through || null;
