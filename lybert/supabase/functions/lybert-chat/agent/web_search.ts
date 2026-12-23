@@ -219,32 +219,43 @@ export async function searchWeb(
 ): Promise<WebSearchResult[]> {
   const boundedQuery = query.trim().slice(0, 200);
   if (!boundedQuery) throw new Error("Search query is empty.");
-  const searchUrl = new URL("https://html.duckduckgo.com/html/");
-  searchUrl.searchParams.set("q", boundedQuery);
-  const bingUrl = new URL("https://www.bing.com/search");
-  bingUrl.searchParams.set("q", boundedQuery);
-  const requests: Promise<WebSearchResult[]>[] = [
-    (async () => {
-      const response = await fetcher(searchUrl.toString(), {
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; LYBERT-AI/1.0; +https://lybert-ai.murad-moder.workers.dev/)", "Accept": "text/html" },
-        signal: AbortSignal.timeout(4500),
-      });
-      if (!response.ok) throw new Error("DuckDuckGo search is temporarily unavailable.");
-      const html = await response.text();
-      if (html.length > 1_000_000) throw new Error("DuckDuckGo response exceeded the size limit.");
-      return parseDuckDuckGoResults(html, limit);
-    })(),
-    (async () => {
-      const response = await fetcher(bingUrl.toString(), {
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; LYBERT-AI/1.0)", "Accept": "text/html" },
-        signal: AbortSignal.timeout(4500),
-      });
-      if (!response.ok) throw new Error("Bing search is temporarily unavailable.");
-      const html = await response.text();
-      if (html.length > 1_000_000) throw new Error("Bing response exceeded the size limit.");
-      return parseBingResults(html, limit);
-    })(),
-  ];
+  const isAiModelQuery = /(?:ии[\\s-]*модел|искусственн\\w* интеллект|нейросет|\\bai models?\\b|\\bllm\\b|language models?|бесплат\\w* модели)/i.test(boundedQuery);
+  const searchQueries = isAiModelQuery
+    ? [...new Set([
+      boundedQuery,
+      "free AI models API free tier pricing rate limits",
+      "open source LLM API free quota model providers",
+      "бесплатные ИИ модели API лимиты тарифы Telegram бот",
+    ])]
+    : [boundedQuery];
+  const requests: Promise<WebSearchResult[]>[] = searchQueries.flatMap((searchQuery) => {
+    const searchUrl = new URL("https://html.duckduckgo.com/html/");
+    searchUrl.searchParams.set("q", searchQuery);
+    const bingUrl = new URL("https://www.bing.com/search");
+    bingUrl.searchParams.set("q", searchQuery);
+    return [
+      (async () => {
+        const response = await fetcher(searchUrl.toString(), {
+          headers: { "User-Agent": "Mozilla/5.0 (compatible; LYBERT-AI/1.0; +https://lybert-ai.murad-moder.workers.dev/)", "Accept": "text/html" },
+          signal: AbortSignal.timeout(4500),
+        });
+        if (!response.ok) throw new Error("DuckDuckGo search is temporarily unavailable.");
+        const html = await response.text();
+        if (html.length > 1_000_000) throw new Error("DuckDuckGo response exceeded the size limit.");
+        return parseDuckDuckGoResults(html, limit);
+      })(),
+      (async () => {
+        const response = await fetcher(bingUrl.toString(), {
+          headers: { "User-Agent": "Mozilla/5.0 (compatible; LYBERT-AI/1.0)", "Accept": "text/html" },
+          signal: AbortSignal.timeout(4500),
+        });
+        if (!response.ok) throw new Error("Bing search is temporarily unavailable.");
+        const html = await response.text();
+        if (html.length > 1_000_000) throw new Error("Bing response exceeded the size limit.");
+        return parseBingResults(html, limit);
+      })(),
+    ];
+  });
 
   if (isCloudflareQuery(boundedQuery)) {
     // The product-specific HTML changelog is an independent official fallback.
