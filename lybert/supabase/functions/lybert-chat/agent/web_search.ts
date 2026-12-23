@@ -103,7 +103,7 @@ export function isRelevantSearchResult(query: string, result: Pick<WebSearchResu
   const haystack = normalizeSearchText(`${result.title} ${result.snippet} ${result.url}`);
   const queryTerms = normalizedQuery.split(" ").filter((term) => term.length >= 3 && !SEARCH_STOP_WORDS.has(term));
   const matchedTerms = queryTerms.filter((term) => haystack.includes(term));
-  const wantsAiModels = /(?:ии модел|искусственн\w* интеллект|нейросет|\bai models?\b|\bllm\b|language models?)/i.test(query);
+  const wantsAiModels = /(?:ии[\s-]*модел|искусственн\w* интеллект|нейросет|\bai models?\b|\bllm\b|language models?)/i.test(query);
   if (wantsAiModels) {
     const modelMatch = /(?:\bai\b|\bllm\b|language model|model|модел|нейросет|chatgpt|gemini|claude|mistral|deepseek|qwen|llama)/i.test(haystack);
     const secondaryMatch = /(?:free|gratis|kostenlos|бесплат|open source|telegram|телеграм|\bbot\b|бот|limit|quota|rate limit|pricing|usage|ограничен|лимит|тариф)/i.test(haystack);
