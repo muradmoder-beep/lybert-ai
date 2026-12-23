@@ -269,3 +269,25 @@ Deno.test("searchWeb falls back to Bing when DuckDuckGo returns an empty page", 
   assertEquals(results[0].title, "Free AI models");
   assertEquals(results[0].url, "https://example.com/free-models");
 });
+
+
+Deno.test("AI-model searches expand long requests into focused provider queries", async () => {
+  const seen: string[] = [];
+  const fetcher = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    const query = url.searchParams.get("q") || "";
+    seen.push(query);
+    if (url.hostname === "www.bing.com" && query.includes("free AI models API")) {
+      return new Response(`<li class="b_algo"><h2><a href="https://example.com/models">Free AI models API catalog</a></h2><p>Free API access, model quotas and rate limits for language models.</p></li>`, {
+        headers: { "content-type": "text/html" },
+      });
+    }
+    return new Response("<html><body>challenge</body></html>");
+  }) as typeof fetch;
+  const query = "найди актуальные бесплатные ИИ-модели для Telegram-бота, проверь ограничения и сравни три варианта";
+  const results = await searchWeb(query, 5, fetcher);
+  assertEquals(seen.length, 8);
+  assertEquals(seen.some((item) => item.includes("free AI models API")), true);
+  assertEquals(results.length, 1);
+  assertEquals(results[0].url, "https://example.com/models");
+});
